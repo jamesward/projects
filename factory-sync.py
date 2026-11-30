@@ -446,7 +446,11 @@ def needs_human(repo, number, why):
 
 def clone(repo, branch, d, attempts=3):
     for i in range(attempts):
-        r = run("git", "clone", "-q", "--depth", "1", "--branch", branch, f"https://github.com/{repo}", str(d), check=False)
+        # core.autocrlf=false: only .gitattributes decides line endings, as in the cloud routine. An owner's
+        # global autocrlf=input made local runs "renormalize" sbta.bat (CRLF from its release) to LF, and the
+        # next sbta update wrote CRLF again: two sync PRs per sbt repo for every sbta release.
+        r = run("git", "clone", "-q", "-c", "core.autocrlf=false", "--depth", "1", "--branch", branch,
+                f"https://github.com/{repo}", str(d), check=False)
         if r.returncode == 0:
             return
         run("rm", "-rf", str(d), check=False)
