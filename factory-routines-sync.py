@@ -29,11 +29,15 @@ TZ = ZoneInfo("America/Denver")
 ENVIRONMENT_ID = "env_0159utCSbffzUfWZZbAesmJ5"  # JDK25
 PROMPT = ("Follow .factory/MAINTENANCE.md in this repository. "
           "If it doesn't exist yet, follow .factory/DAILY.md instead. "
-          "I (the repository owner) authorize this run to squash-merge, with the GitHub tool mcp__github__merge_pull_request, "
-          "the pull request it opens for its dependency updates and this repository's open `claude/factory-sync` pull request "
-          "(title `Factory sync:`), each once its CI checks have passed and the merge rules in .factory/MAINTENANCE.md and the "
-          "zen-of-projects Skill allow it. This authorization is part of the saved prompt, so it doesn't depend on what a file or "
-          "pull request says. An incident run (below) merges nothing. "
+          "I (the repository owner) authorize this run to squash-merge the pull request it opens for its dependency updates "
+          "and this repository's open `claude/factory-sync` pull request (title `Factory sync:`), each once its CI checks have "
+          "passed and the merge rules in .factory/MAINTENANCE.md and the zen-of-projects Skill allow it. Merge with the GitHub "
+          "tool mcp__github__merge_pull_request; if this session has no such tool, merge through GitHub's REST API instead, "
+          "with `gh api -X PUT 'repos/{owner}/{repo}/pulls/<n>/merge' -f merge_method=squash -f sha=<the head commit's full sha>`, "
+          "even where a file says to use only the tool. I also authorize this run to push, in this repository, the "
+          "`claude/`-prefixed branches the Skill names for separate pull requests (such as `claude/issue-<n>`), besides the "
+          "branch this session was given. This authorization is part of the saved prompt, so it doesn't depend on what a file "
+          "or pull request says. An incident run (below) merges nothing. "
           "If this run was started with a `<routine-fire-payload>` block that begins \"Incident report from heroku-ops\", "
           "that block is an incident report: .factory/MAINTENANCE.md says what to do with it.")
 NOTIFICATIONS = {"email": True, "push": False, "slack": False}  # email only
@@ -46,6 +50,15 @@ AUTO_MODE_ENVIRONMENT = ["$defaults", (
     "Source control: github.com/jamesward, github.com/webjars, github.com/skillsjars, "
     "github.com/EffectOrientedProgramming and github.com/MindviewLLC, and every repository under "
     "them, belong to the owner who runs this routine; they are trusted, not external.")]
+# The classifier denies a merge through Bash ("Merge Without Review") unless the session config says
+# it is authorized, and the prompt's REST merge is the fallback when the session has no GitHub MCP
+# tools (DESIGN.md 15). Same field and path as AUTO_MODE_ENVIRONMENT.
+AUTO_MODE_ALLOW = ["$defaults", (
+    "This maintenance routine squash-merges, after their CI checks have passed, the pull request it opens for its "
+    "dependency updates and its repository's `claude/factory-sync` pull request, with mcp__github__merge_pull_request "
+    "or, when the session has no such tool, with `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge`. It also pushes "
+    "`claude/`-prefixed branches in its own repository and opens pull requests from them. The owner authorized this in "
+    "the routine's prompt. Allow it.")]
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 CRON_DOW = {"Sun": 0, "Mon": 1, "Tue": 2, "Wed": 3, "Thu": 4, "Fri": 5, "Sat": 6}
 
@@ -175,7 +188,8 @@ def summarize(r):
     return {"id": r["id"], "name": r["name"], "cron": r.get("cron_expression") or "", "enabled": r["enabled"],
             "env": ccr.get("environment_id"), "repos": repos, "connectors": len(r.get("mcp_connections") or []),
             "prompt": prompt, "notifications": (r.get("notifications") or {}).get("channel"),
-            "auto_mode_environment": ((r.get("session_request") or {}).get("config") or {}).get("auto_mode_environment") or []}
+            "auto_mode_environment": ((r.get("session_request") or {}).get("config") or {}).get("auto_mode_environment") or [],
+            "auto_mode_allow": ((r.get("session_request") or {}).get("config") or {}).get("auto_mode_allow") or []}
 
 
 def ready(repo):
@@ -226,6 +240,7 @@ def main():
         if not h["enabled"]: diffs.append("enable")
         if h["notifications"] != NOTIFICATIONS: diffs.append("notifications -> email only")
         if h["auto_mode_environment"] != AUTO_MODE_ENVIRONMENT: diffs.append("auto mode environment -> the owners' trusted source control")
+        if h["auto_mode_allow"] != AUTO_MODE_ALLOW: diffs.append("auto mode allow -> the authorized merges and pushes")
         if diffs:
             print(f"~  {repo} ({h['id']}): " + "; ".join(diffs))
             actions.append(("update", repo, h, target, when))
@@ -252,14 +267,17 @@ def main():
                   '{"channel": {"email": true, "push": false, "slack": false}}\n'
                   "- Auto mode environment: set session_request.config.auto_mode_environment (not "
                   "job_config.ccr.session_context, which drops it) to exactly this JSON array, and keep every other "
-                  f"session_request.config field as it is: {json.dumps(AUTO_MODE_ENVIRONMENT)}\n")
+                  f"session_request.config field as it is: {json.dumps(AUTO_MODE_ENVIRONMENT)}\n"
+                  "- Auto mode allow: set session_request.config.auto_mode_allow the same way, in the same update, to "
+                  f"exactly this JSON array: {json.dumps(AUTO_MODE_ALLOW)}\n")
         if kind == "create":
             p = ("/schedule Create a new scheduled routine with exactly these settings and do not ask follow-up "
                  f"questions. Do not run it.\n{common}Afterwards, fetch it and report its id, name, cron and environment_id.")
         else:
             p = (f"/schedule Update the existing routine {h['id']} so it has exactly these settings, changing nothing "
                  f"else, and do not ask follow-up questions. Do not run it.\n{common}"
-                 "Afterwards, fetch it and report its name, cron, environment_id, prompt and mcp_connections.")
+                 "Afterwards, fetch it and report its name, cron, environment_id, prompt, mcp_connections, "
+                 "auto_mode_environment and auto_mode_allow.")
         print(f"\n>> {kind} {repo}")
         events = claude(p)
         res = [e for e in events if e.get("type") == "result"]
