@@ -41,8 +41,8 @@ bullet is rewritten). --apply commits to the
 bot-owned branch claude/factory-sync, opens or updates one PR titled 'Factory sync: ...', and
 squash-merges it once its CI checks have run and passed (not with --no-merge: the daily routine
 uses it because auto mode denies its merges, so each repo's maintenance run merges the PR after CI,
-or the owner runs --apply locally, which also merges sync PRs that are already open). A PR with failing or no checks gets the
-needs-human label and a comment. A PR whose checks have passed is merged even when it carries
+or the owner runs --apply locally, which also merges sync PRs that are already open). A PR with no checks, or checks that
+still fail after one re-run of the failed jobs, gets the needs-human label and a comment. A PR whose checks have passed is merged even when it carries
 needs-human (the label is removed): it changes only factory-owned files, and routines add the label
 when they can't merge. A PR whose checks are still running is left for the next run.
 It never triggers a routine.
@@ -972,6 +972,7 @@ def main():
         started = time.time()
         deadline = started + CHECK_WAIT_SECONDS
         waiting = list(pending_prs)
+        rerun = {}  # PR -> when this run re-ran its failed jobs
         time.sleep(30)
         while waiting:
             still = []
@@ -1002,8 +1003,21 @@ def main():
                             still.append((repo, number))
                     elif state == "pending":
                         still.append((repo, number))
+                    elif (repo, number) not in rerun:
+                        # A sync PR changes only factory-owned files, so a failure is usually the build's
+                        # network (2026-11-30: Maven Central 429s with 51 PRs building at once). Re-run the
+                        # failed jobs once before asking the owner.
+                        rerun[(repo, number)] = time.time()
+                        sha = pr["head"]["sha"]
+                        for wr in gh(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=20").get("workflow_runs", []):
+                            if wr.get("conclusion") not in (None, "success", "skipped", "neutral"):
+                                gh(f"repos/{repo}/actions/runs/{wr['id']}/rerun-failed-jobs", "POST", check=False)
+                        print(f"   {repo}#{number}: CI {state}, re-running the failed jobs once")
+                        still.append((repo, number))
+                    elif time.time() < rerun[(repo, number)] + 120:  # the re-run's checks may not have started yet
+                        still.append((repo, number))
                     else:
-                        needs_human(repo, number, f"CI {state}.")
+                        needs_human(repo, number, f"CI {state} (also after re-running the failed jobs).")
                         print(f"   {repo}#{number}: CI {state}, labeled needs-human")
                 except Exception as e:
                     print(f"!! {repo}#{number}: {e}")
