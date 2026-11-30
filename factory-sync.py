@@ -42,7 +42,9 @@ bot-owned branch claude/factory-sync, opens or updates one PR titled 'Factory sy
 squash-merges it once its CI checks have run and passed (not with --no-merge: the daily routine
 uses it because auto mode denies its merges, so each repo's maintenance run merges the PR after CI,
 or the owner runs --apply locally, which also merges sync PRs that are already open). A PR with failing or no checks gets the
-needs-human label and a comment. A PR whose checks are still running is left for the next run.
+needs-human label and a comment. A PR whose checks have passed is merged even when it carries
+needs-human (the label is removed): it changes only factory-owned files, and routines add the label
+when they can't merge. A PR whose checks are still running is left for the next run.
 It never triggers a routine.
 
 A full run (no owner/repo arguments) then checks findings: GitHub settings that differ
@@ -976,12 +978,15 @@ def main():
                         print(f"   {repo}#{number}: {pr['state']}")
                         sync_prs.pop(repo, None)
                         continue
-                    if "needs-human" in [l["name"] for l in pr["labels"]]:
-                        print(f"   {repo}#{number}: labeled needs-human, left for a maintainer")
-                        continue
                     state = checks_state(repo, pr["head"]["sha"])
                     if state == "success":
-                        gh(f"repos/{repo}/pulls/{number}/merge", "PUT", {"merge_method": "squash"})
+                        # A green sync PR changes only factory-owned files, so a needs-human label doesn't hold
+                        # it: maintenance runs added it when they couldn't merge (no merge tool, a denied merge).
+                        if "needs-human" in [l["name"] for l in pr["labels"]]:
+                            gh(f"repos/{repo}/issues/{number}/labels/needs-human", "DELETE", check=False)
+                            print(f"   {repo}#{number}: CI passed, removed needs-human")
+                        gh(f"repos/{repo}/pulls/{number}/merge", "PUT",
+                           {"merge_method": "squash", "sha": pr["head"]["sha"]})
                         gh(f"repos/{repo}/git/refs/heads/{BRANCH}", "DELETE", check=False)
                         print(f"   {repo}#{number}: CI passed, merged")
                         sync_prs.pop(repo, None)

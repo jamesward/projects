@@ -196,7 +196,7 @@ Without `--apply` the script prints what it would open, update or close. It only
 - The factory-owned entries in `.mcp.json`, `.claude/settings.json` and `.kiro/settings/mcp.json` (`sbta` or `javadocs`). Other servers and settings are kept.
 - No `.github/dependabot.yml`; a `needs-human` label.
 
-`AGENTS.md` and everything else stay with each repo's maintenance routine. Without arguments the script only reports; `--apply` opens or updates one `Factory sync:` PR per drifted repo, from the branch `claude/factory-sync`, and squash-merges it once its CI has run and passed. Failing or missing CI gets `needs-human` and a comment; checks still running are left for the next run. Pass `owner/repo` arguments to limit it.
+`AGENTS.md` and everything else stay with each repo's maintenance routine. Without arguments the script only reports; `--apply` opens or updates one `Factory sync:` PR per drifted repo, from the branch `claude/factory-sync`, and squash-merges it once its CI has run and passed. Failing or missing CI gets `needs-human` and a comment; checks still running are left for the next run. A sync PR whose CI passed is merged even if it carries `needs-human`, and the label is removed: routines add it when they can't merge (2026-11-30, no merge tool), and nothing else would ever merge it. Pass `owner/repo` arguments to limit it.
 
 The routine `factory sync` (`trig_01NUJivtCGbUbQCyZjZAju5w`, daily 05:07 America/Denver, before the maintenance routines) runs it. It isn't in the schedule tables, so `factory-routines-sync.py` lists it as unmanaged. In that routine:
 
