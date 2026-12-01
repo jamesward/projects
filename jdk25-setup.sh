@@ -2,14 +2,17 @@
 # Every command is on one line (no backslash continuations) so pasting can't merge lines.
 
 # --- Java 25 (the base image only has OpenJDK 21) ---
-# Retried: a failed apt mirror fetch is transient, but exiting here fails the whole run before Claude starts (mcp-apps-demo, 2026-11-10).
-for i in 1 2 3 4; do apt-get update -qq && apt-get install -y -qq openjdk-25-jdk-headless && break; echo "apt attempt $i failed; retrying in $((i * 15))s"; sleep $((i * 15)); done
-[ -x /usr/lib/jvm/java-25-openjdk-amd64/bin/java ] || { echo "ERROR: openjdk-25-jdk-headless did not install after 4 attempts"; exit 1; }
-update-alternatives --set java /usr/lib/jvm/java-25-openjdk-amd64/bin/java || true
+# Exiting here fails the whole run before Claude starts. apt is retried (a transient mirror failure, mcp-apps-demo 2026-11-10) and time-boxed: on 2026-12-01 the apt mirror stalled for minutes per attempt and the 4 untimed attempts failed every run after 13-20 minutes.
+JDK=/usr/lib/jvm/java-25-openjdk-amd64
+APT_OK=0; for i in 1 2; do timeout 150 apt-get update -qq -o Acquire::http::Timeout=20 && APT_OK=1 && timeout 300 apt-get install -y -qq -o Acquire::http::Timeout=20 openjdk-25-jdk-headless && break; echo "apt attempt $i failed"; sleep 10; done
+# Fallback: Temurin 25 from GitHub releases, at the apt package's path so the environment's JAVA_HOME stays valid ---
+[ -x "$JDK/bin/java" ] || { echo "apt JDK install failed; installing Temurin 25 from GitHub"; rm -rf "$JDK" && mkdir -p "$JDK" && curl -fsSL --retry 3 --connect-timeout 20 "https://api.adoptium.net/v3/binary/latest/25/ga/linux/x64/jdk/hotspot/normal/eclipse" | tar -xz --strip-components=1 -C "$JDK" && update-alternatives --install /usr/bin/java java "$JDK/bin/java" 2500 && update-alternatives --install /usr/bin/javac javac "$JDK/bin/javac" 2500; }
+[ -x "$JDK/bin/java" ] || { echo "ERROR: no Java 25 from apt or Temurin"; exit 1; }
+update-alternatives --set java "$JDK/bin/java" || true
 java -version
 
 # --- shellcheck: the Heroku buildpack routines validate with it ---
-apt-get install -y -qq shellcheck || echo "shellcheck install failed (non-fatal)"
+if [ "$APT_OK" = 1 ]; then timeout 180 apt-get install -y -qq -o Acquire::http::Timeout=20 shellcheck || echo "shellcheck install failed (non-fatal)"; else echo "apt unavailable; skipping shellcheck (non-fatal)"; fi
 
 # --- Pkl CLI: repos with workflows written in Pkl regenerate their YAML with it (Java build, from the mirror). The wrapper gives Pkl the cloud proxy's CA (pklgha#12), which package:// fetches need ---
 PKL_VERSION=0.32.2
