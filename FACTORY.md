@@ -316,7 +316,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/heroku-ops` | Fri | 07:37 | `trig_01FXYyJZ3coszdLK5mYH7EEt` |
 | `jamesward/soness` | Fri | 07:47 | `trig_01DUjSTXVrNMWFKDTifENS2t` |
 | `jamesward/sbt-local-deps` | Tue | 07:47 | `trig_01XcjtTgp7QDF8tPzuCoEGKC` |
-| `jamesward/tailwind4s` | Wed | 07:47 | |
+| `jamesward/tailwind4s` | Wed | 07:47 | `trig_015nPRkHYDKR22kPdYDDwWYH` |
 
 ## Registries & Production Identifiers
 
