@@ -314,6 +314,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/sbta` | Thu | 07:37 | `trig_01RfwYDrrxUNq3TxCCrXwnDq` |
 | `jamesward/mcp` | Thu | 07:47 | `trig_014NDWM2SLFRkJVoK5eez8xD` |
 | `jamesward/heroku-ops` | Fri | 07:37 | `trig_01FXYyJZ3coszdLK5mYH7EEt` |
+| `jamesward/soness` | Fri | 07:47 | |
 
 ## Registries & Production Identifiers
 
@@ -644,6 +645,13 @@ Maven Central: com.skillsjars:skillsjars-sbt-plugin_sbt2_3 (sbt 2), com.skillsja
 #### SkillsJars Spring Example
 
 https://github.com/skillsjars/skillsjars-example-spring-ai
+
+
+### soness
+
+System One Harness: an ACP agent (Jev orchestrates the session's MCP tools, a Bedrock LLM writes the arguments and replies), released as a native executable on GitHub releases (tag `vX.Y.Z`). Depends on zio-acp, zio-bedrock, zio-http-mcp, zio-decisions and (tests) zio-evals.
+
+Source: https://github.com/jamesward/soness
 
 
 ### Spring AI MCP Demo
