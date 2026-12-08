@@ -315,7 +315,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/mcp` | Thu | 07:47 | `trig_014NDWM2SLFRkJVoK5eez8xD` |
 | `jamesward/heroku-ops` | Fri | 07:37 | `trig_01FXYyJZ3coszdLK5mYH7EEt` |
 | `jamesward/soness` | Fri | 07:47 | `trig_01DUjSTXVrNMWFKDTifENS2t` |
-| `jamesward/sbt-local-deps` | Tue | 07:47 | |
+| `jamesward/sbt-local-deps` | Tue | 07:47 | `trig_01XcjtTgp7QDF8tPzuCoEGKC` |
 
 ## Registries & Production Identifiers
 
@@ -626,7 +626,7 @@ Maven Central: com.jamesward:sbt-tdepver_sbt2_3
 Use sibling checkouts listed in a gitignored `.local-deps` instead of released library dependencies (sbt 2)
 
 Source: https://github.com/jamesward/sbt-local-deps
-Maven Central: com.jamesward:sbt-local-deps_sbt2_3 (not released yet)
+Maven Central: com.jamesward:sbt-local-deps_sbt2_3
 
 
 ### SkillsJars
