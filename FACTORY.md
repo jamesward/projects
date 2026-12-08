@@ -314,7 +314,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/sbta` | Thu | 07:37 | `trig_01RfwYDrrxUNq3TxCCrXwnDq` |
 | `jamesward/mcp` | Thu | 07:47 | `trig_014NDWM2SLFRkJVoK5eez8xD` |
 | `jamesward/heroku-ops` | Fri | 07:37 | `trig_01FXYyJZ3coszdLK5mYH7EEt` |
-| `jamesward/soness` | Fri | 07:47 | |
+| `jamesward/soness` | Fri | 07:47 | `trig_01DUjSTXVrNMWFKDTifENS2t` |
 
 ## Registries & Production Identifiers
 
