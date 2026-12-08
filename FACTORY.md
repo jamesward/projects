@@ -316,6 +316,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/heroku-ops` | Fri | 07:37 | `trig_01FXYyJZ3coszdLK5mYH7EEt` |
 | `jamesward/soness` | Fri | 07:47 | `trig_01DUjSTXVrNMWFKDTifENS2t` |
 | `jamesward/sbt-local-deps` | Tue | 07:47 | `trig_01XcjtTgp7QDF8tPzuCoEGKC` |
+| `jamesward/tailwind4s` | Wed | 07:47 | |
 
 ## Registries & Production Identifiers
 
@@ -627,6 +628,14 @@ Use sibling checkouts listed in a gitignored `.local-deps` instead of released l
 
 Source: https://github.com/jamesward/sbt-local-deps
 Maven Central: com.jamesward:sbt-local-deps_sbt2_3
+
+
+### tailwind4s
+
+Type-safe Tailwind CSS 4 for Scala 3: the `tw"…"` macro checks classes against the project's theme when they compile, and an sbt 2 plugin compiles the CSS they use with Tailwind's own compiler in GraalJS
+
+Source: https://github.com/jamesward/tailwind4s
+Maven Central: com.jamesward:tailwind4s_3, com.jamesward:sbt-tailwind4s_sbt2_3
 
 
 ### SkillsJars
