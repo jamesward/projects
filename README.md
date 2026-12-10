@@ -10,7 +10,7 @@ This repo is the factory's control room: the setup instructions, the project lis
 | [FACTORY.md](FACTORY.md) | how to set it up and run it, the project list, schedules and production identifiers |
 | [TODO.md](TODO.md) | what is not done yet, and the open questions |
 | [AGENTS.md](AGENTS.md) | rules for agents (and people) editing this repo |
-| the [zen-of-projects Skill](https://github.com/jamesward/skills) | how every project is maintained, and the maintenance routine itself |
+| the [zen-of-projects and zen-of-maintenance Skills](https://github.com/jamesward/skills) | how every project should be (zen-of-projects), and the maintenance and incident routines (zen-of-maintenance) |
 
 ## The big picture
 
@@ -20,7 +20,7 @@ flowchart LR
 
   subgraph GitHub
     factory["jamesward/projects<br/>this repo: docs, scripts, project list"]
-    skills["jamesward/skills<br/>the zen-of-projects Skill"]
+    skills["jamesward/skills<br/>the zen-of-projects and zen-of-maintenance Skills"]
     repos["about 50 managed repos<br/>libraries, plugins, sites, apps"]
     opsrepo["jamesward/heroku-ops<br/>the watcher's code"]
   end
@@ -58,11 +58,11 @@ Dashed arrows are proposals that a human reviews. The arrow from heroku-ops to t
 
 ## The parts
 
-**Managed repos.** Every project lives in its own repo and has a `.factory/MAINTENANCE.md` file: a short, identical bootstrap that tells the routine to read the Skill and follow it. The project's own `AGENTS.md` records what is special about it (its test command, its Java version, why a dependency is pinned). [FACTORY.md](FACTORY.md) lists every repo, its schedule and its routine.
+**Managed repos.** Every project lives in its own repo and has a `.factory/MAINTENANCE.md` file: a short, identical bootstrap that tells the routine to read the Skills and follow them. The project's own `AGENTS.md` records what is special about it (its test command, its Java version, why a dependency is pinned). [FACTORY.md](FACTORY.md) lists every repo, its schedule and its routine.
 
-**The Skill ([jamesward/skills](https://github.com/jamesward/skills)).** `zen-of-projects` holds the conventions for every project and the maintenance routine's steps. It is published as `com.jamesward:skills` and each project pins a version, so a change to the Skill reaches the routines only after a release. Changing the Skill changes every project at once, which is why it is released by hand.
+**The Skills ([jamesward/skills](https://github.com/jamesward/skills)).** `zen-of-projects` holds the conventions for every project, and `zen-of-maintenance` the maintenance and incident routines' steps and the bootstrap. They are published as `com.jamesward:skills` and each project pins a version, so a change to a Skill reaches the routines only after a release. Changing a Skill changes every project at once, which is why it is released by hand.
 
-**Maintenance routines.** A routine is a saved Claude Code session that runs on a schedule in a cloud environment with Java 25 (`JDK25`). There is one per repo, named `<repo> maintenance`. Each run follows the Skill: update the dependencies to their latest releases, align the project with the conventions, run the full validation, push a rolling pull request, wait for CI, and merge it when it holds only routine changes. Anything else gets the `needs-human` label and waits.
+**Maintenance routines.** A routine is a saved Claude Code session that runs on a schedule in a cloud environment with Java 25 (`JDK25`). There is one per repo, named `<repo> maintenance`. Each run follows the Skills: update the dependencies to their latest releases, align the project with the conventions, run the full validation, push a rolling pull request, wait for CI, and merge it when it holds only routine changes. Anything else gets the `needs-human` label and waits.
 
 **Factory sync.** A daily routine runs [`factory-sync.py`](factory-sync.py). It keeps the factory-owned files in every repo equal to the factory's version (the bootstrap, the build launcher, the MCP server settings) through `Factory sync:` pull requests that each repo's next maintenance run merges. It also files issues for things that are wrong in the factory itself (repo settings that drifted, sync PRs that were never merged) and ends with a digest of everything waiting for the owner (on Mondays with the last week's numbers). It also files an issue when a repo's default branch has failing CI.
 

@@ -35,9 +35,11 @@ for f in $files; do
   if has "$f"; then ok "$f"; else todo "$f (missing)"; fi
 done
 if gh api "repos/$repo/contents/.github/dependabot.yml?ref=$default" --silent 2>/dev/null; then todo ".github/dependabot.yml should be removed"; fi
-if gh api "repos/$repo/contents/.factory/skills/zen-of-projects/SKILL.md?ref=$default" --silent 2>/dev/null; then
-  echo "  note: .factory/skills/zen-of-projects/SKILL.md (unreleased Skill test copy) is present"
-fi
+for skill in zen-of-projects zen-of-maintenance; do
+  if gh api "repos/$repo/contents/.factory/skills/$skill/SKILL.md?ref=$default" --silent 2>/dev/null; then
+    echo "  note: .factory/skills/$skill/SKILL.md (unreleased Skill test copy) is present"
+  fi
+done
 
 if gh label list -R "$repo" --json name -q '.[].name' 2>/dev/null | grep -qx needs-human; then ok "label needs-human"; else
   todo "label needs-human: gh label create needs-human -R $repo --color B60205 --description 'The maintenance routine needs a maintainer decision'"; fi
