@@ -14,8 +14,7 @@ Managed repos are the ones in FACTORY.md's schedule tables. For each, the defaul
 compared with the canonical factory files:
 
   .factory/MAINTENANCE.md    (Node and buildpack repos get the no-Skills-dependency variant and no MCP files)
-                             the bootstrap in the published zen-of-projects Skill (jamesward/skills main,
-                             which start.jamesward.com serves);
+                             the bootstrap in the published zen-of-maintenance Skill (jamesward/skills main);
                              a no-Skills-dependency variant for NO_SKILLS_DEP; CUSTOM_MAINTENANCE skipped
   sbt repos                  sbta: `sbta`/`sbta.bat` from its latest release, no `sbt`/`sbt.bat`, no
                              sbt-mcp plugin/settings/bridge, the `sbta` MCP server, ./sbta in CI and
@@ -27,7 +26,7 @@ compared with the canonical factory files:
   heroku-ops MCP server      in .mcp.json, .kiro/settings/mcp.json and .claude/settings.json of the repos of the
                              watched Heroku apps (FACTORY.md's table); no credentials in the files
   .github/dependabot.yml     must not exist
-  .factory/skills/zen-of-projects/SKILL.md  removed once jamesward/skills main has had that exact version (a stale test copy)
+  .factory/skills/<skill>/SKILL.md  removed once jamesward/skills main has had that exact version of that Skill (a stale test copy)
   line endings               files stored as their .gitattributes say (no diff in a fresh clone)
   labels                     needs-human, incident, ci-red and factory-improvement must exist
   red CI on the default branch  an issue in that repo, labeled ci-red (not needs-human): the repo's
@@ -70,7 +69,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -82,7 +80,6 @@ import factory_sbta  # noqa: E402
 # sbt repos whose launcher and MCP setup the factory doesn't touch: sbta builds its own
 # launchers (`./sbta sbtaInstall`).
 SBT_KEEP_LAUNCHER = {"jamesward/sbta"}
-SKILL_URL = "https://start.jamesward.com"
 BRANCH = "claude/factory-sync"
 CHECK_WAIT_SECONDS = int(os.environ.get("FACTORY_SYNC_CHECK_WAIT", "1200"))
 
@@ -104,7 +101,8 @@ FETCH_CMD = ("git clone -q --depth 1 https://github.com/jamesward/skills /tmp/ja
              "|| git -C /tmp/jamesward-skills pull -q")
 OLD_FETCH_CMDS = ["mkdir -p /tmp/zen-of-projects && curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors "
                   "https://start.jamesward.com -o /tmp/zen-of-projects/SKILL.md"]
-SKILL_FILE = "/tmp/jamesward-skills/skills/zen-of-projects/SKILL.md"
+SKILL_FILE = "/tmp/jamesward-skills/skills/zen-of-maintenance/SKILL.md"
+PROJECTS_SKILL_FILE = "/tmp/jamesward-skills/skills/zen-of-projects/SKILL.md"
 LABELS = [{"name": "needs-human", "color": "B60205",
            "description": "The maintenance routine needs a maintainer decision"},
           {"name": "incident", "color": "D93F0B",
@@ -150,36 +148,37 @@ def managed_repos():
 
 
 SKILLS_REPO = "https://github.com/jamesward/skills"
-SKILL_PATH = "skills/zen-of-projects/SKILL.md"
+SKILL_PATH = "skills/zen-of-maintenance/SKILL.md"  # the Skill that holds the bootstrap
 
 
 def skill_text():
-    """The published zen-of-projects Skill (FACTORY_SKILL_FILE overrides it, for testing an
-    unreleased Skill locally). start.jamesward.com redirects to the raw file on
-    jamesward/skills main; cloud sessions' git proxy refuses that raw fetch (HTTP 403) but serves
-    git clones, so read it from a shallow clone and fall back to HTTP."""
+    """The published zen-of-maintenance Skill, which holds the bootstrap (FACTORY_SKILL_FILE overrides it,
+    for testing an unreleased Skill locally), from a shallow clone of jamesward/skills main."""
     if os.environ.get("FACTORY_SKILL_FILE"):
         return Path(os.environ["FACTORY_SKILL_FILE"]).read_text()
     with tempfile.TemporaryDirectory() as t:
-        r = run("git", "clone", "-q", "--depth", "1", SKILLS_REPO, t, check=False)
-        if r.returncode == 0 and (Path(t) / SKILL_PATH).exists():
-            return (Path(t) / SKILL_PATH).read_text()
-    req = urllib.request.Request(SKILL_URL, headers={"User-Agent": "factory-sync"})
-    return urllib.request.urlopen(req, timeout=60).read().decode()
+        run("git", "clone", "-q", "--depth", "1", SKILLS_REPO, t)
+        if not (Path(t) / SKILL_PATH).exists():
+            sys.exit(f"{SKILL_PATH} isn't on {SKILLS_REPO} main")
+        return (Path(t) / SKILL_PATH).read_text()
 
 
-TEST_SKILL_COPY = ".factory/skills/zen-of-projects/SKILL.md"
+TEST_SKILL_COPIES = ".factory/skills"  # .factory/skills/<skill>/SKILL.md
 _skill_blobs = None
 
 
 def published_skill_blobs():
-    """Git blob ids of every version of the zen-of-projects SKILL.md that jamesward/skills main has had."""
+    """{skill name: git blob ids of every version of skills/<skill>/SKILL.md that jamesward/skills main has had}."""
     global _skill_blobs
     if _skill_blobs is None:
+        _skill_blobs = {}
         with tempfile.TemporaryDirectory() as t:
             run("git", "clone", "-q", "--bare", SKILLS_REPO, t)
-            out = run("git", "rev-list", "--objects", "HEAD", "--", SKILL_PATH, cwd=t).stdout
-            _skill_blobs = {l.split()[0] for l in out.splitlines() if l.endswith(" " + SKILL_PATH)}
+            out = run("git", "rev-list", "--objects", "HEAD", "--", "skills", cwd=t).stdout
+            for l in out.splitlines():
+                m = re.fullmatch(r"(\S+) skills/([^/]+)/SKILL\.md", l)
+                if m:
+                    _skill_blobs.setdefault(m.group(2), set()).add(m.group(1))
     return _skill_blobs
 
 
@@ -187,7 +186,7 @@ def bootstrap():
     skill = skill_text()
     m = re.search(r"^````markdown\n(.*?)^````$", skill, re.S | re.M)
     if not m:
-        sys.exit(f"no ````markdown bootstrap block in {SKILL_URL}")
+        sys.exit(f"no ````markdown bootstrap block in {SKILL_PATH}")
     return m.group(1)
 
 
@@ -196,8 +195,8 @@ def no_skills_bootstrap(boot):
     a = boot.index("1. Update the Skills dependency")
     b = boot.index("and don't delete it.", boot.index("3. Read `.kiro/skills"))
     b = boot.index("\n", b)
-    return boot[:a] + f"""1. Get the zen-of-projects Skill. This repo has no `com.jamesward:skills` dependency (see
-   `AGENTS.md`), so read the published Skill from its repository:
+    return boot[:a] + f"""1. Get the Skills. This repo has no `com.jamesward:skills` dependency (see
+   `AGENTS.md`), so read the published Skills from their repository:
 
    ```bash
    {FETCH_CMD}
@@ -205,10 +204,11 @@ def no_skills_bootstrap(boot):
 
    If it fails, quote the exact error and stop.
 2. Read `{SKILL_FILE}` and follow its "Maintenance Routine" section, using
-   `AGENTS.md` for this project's commands and documented exceptions. Skip any step about the
-   Skills dependency or extracting Skills. While an unreleased version of the Skill is being
-   tested, `.factory/skills/zen-of-projects/SKILL.md` exists. Read that file instead, and don't
-   delete it.""" + boot[b:]
+   `AGENTS.md` for this project's commands and documented exceptions. Also read
+   `{PROJECTS_SKILL_FILE}`: it holds the conventions the routine applies.
+   Skip any step about the Skills dependency or extracting Skills. While an unreleased version of a
+   Skill is being tested, `.factory/skills/<skill>/SKILL.md` exists (for example
+   `.factory/skills/zen-of-maintenance/SKILL.md`). Read that file instead, and don't delete it.""" + boot[b:]
 
 
 # ---------- per-repo desired state ----------
@@ -319,22 +319,22 @@ def desired_files(repo, d, boot):
 
     # A test copy of an unreleased Skill (FACTORY.md "Testing an unreleased Skill") is stale once jamesward/skills main
     # has had exactly that content: from then on it only holds the routine back from newer Skill versions.
-    copy = d / TEST_SKILL_COPY
-    if copy.exists():
+    for copy in sorted((d / TEST_SKILL_COPIES).glob("*/SKILL.md")):
         blob = run("git", "hash-object", str(copy), cwd=d).stdout.strip()
-        if blob in published_skill_blobs():
+        if blob in published_skill_blobs().get(copy.parent.name, set()):
             copy.unlink()
             for parent in (copy.parent, copy.parent.parent):
                 if parent.exists() and not any(parent.iterdir()):
                     parent.rmdir()
-            changes.append(f"remove {TEST_SKILL_COPY} (a version jamesward/skills main already had; the routine reads the released Skill)")
+            rel = copy.relative_to(d)
+            changes.append(f"remove {rel} (a version jamesward/skills main already had; the routine reads the released Skill)")
 
     if repo in CUSTOM_MAINTENANCE or kind == "site":
         return kind, changes
 
     no_skills = repo in NO_SKILLS_DEP or kind in ("node", "buildpack")  # no SkillsJars for npm or bash
     text = no_skills_bootstrap(boot) if no_skills else boot
-    write(".factory/MAINTENANCE.md", text, ".factory/MAINTENANCE.md: current bootstrap from the zen-of-projects Skill")
+    write(".factory/MAINTENANCE.md", text, ".factory/MAINTENANCE.md: current bootstrap from the zen-of-maintenance Skill")
     if (d / ".factory/DAILY.md").exists():
         (d / ".factory/DAILY.md").unlink()
         changes.append("remove .factory/DAILY.md (renamed to MAINTENANCE.md)")
@@ -696,7 +696,7 @@ def ci_finding(repo):
     return (key, f"CI is failing on {branch}",
             f"The latest commit on `{branch}` ([{sha[:7]}](https://github.com/{repo}/commit/{sha})) has failing checks: {names}. "
             f"See [the runs](https://github.com/{repo}/actions?query=branch%3A{branch}).\n\n"
-            "The maintenance routine fixes this first (zen-of-projects step 9, `ci-red` issues): read the failed job's log. "
+            "The maintenance routine fixes this first (zen-of-maintenance step 9, `ci-red` issues): read the failed job's log. "
             "A transient failure (a download, network or runner error, with the commit's PR checks green) only needs the failed "
             "jobs re-run. Anything else gets a fix on its own branch, under step 9's merge rules."), True
 
@@ -805,7 +805,7 @@ def agents_finding(lines):
             "an HTTP entry for Kiro, the `.claude/sbt-mcp-stdio.sh` bridge, `/tmp/sbt-mcp-*.log`). The MCP configs "
             "already run `./sbta --mcp` (stdio), so agents that follow this text look for a server that isn't there. "
             f"Lines that match:\n\n```\n{quoted}\n```\n\n"
-            "Rewrite the section around them with the sbta facts (zen-of-projects step 5, Align, and its \"sbta\" "
+            "Rewrite the section around them with the sbta facts (zen-of-maintenance step 5, Align, and zen-of-projects' \"sbta\" "
             "section), keeping any project-specific advice. Make the change in the rolling PR with `Fixes #<n>` in its "
             "description: it's an `AGENTS.md` update, which merges with the version bumps.")
 
