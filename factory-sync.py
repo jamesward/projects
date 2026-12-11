@@ -15,7 +15,8 @@ compared with the canonical factory files:
 
   .factory/MAINTENANCE.md    (Node and buildpack repos get the no-Skills-dependency variant and no MCP files)
                              the bootstrap in the published zen-of-maintenance Skill (jamesward/skills main);
-                             a no-Skills-dependency variant for NO_SKILLS_DEP; CUSTOM_MAINTENANCE skipped
+                             a no-Skills-dependency variant for NO_SKILLS_DEP; for CUSTOM_MAINTENANCE only
+                             the paragraphs its own file copies from the bootstrap (matched by first line)
   sbt repos                  sbta: `sbta`/`sbta.bat` from its latest release, no `sbt`/`sbt.bat`, no
                              sbt-mcp plugin/settings/bridge, the `sbta` MCP server, ./sbta in CI and
                              docs (factory_sbta.py; not for SBT_KEEP_LAUNCHER)
@@ -190,6 +191,22 @@ def bootstrap():
     return m.group(1)
 
 
+def shared_paragraphs(boot):
+    """The bootstrap's paragraphs that a site's own MAINTENANCE.md copies verbatim (zen-of-websites "Maintenance
+    routine"): those between the title and the numbered steps, keyed by their first line."""
+    paras = boot.split("\n\n")
+    start = next(i for i, p in enumerate(paras) if p.startswith("**Incident.**"))
+    end = next(i for i, p in enumerate(paras) if re.match(r"\d+\. ", p))
+    return {p.split("\n", 1)[0]: p for p in paras[start:end]}
+
+
+def sync_site_paragraphs(text, boot):
+    """text with each copied bootstrap paragraph replaced by the current one. A paragraph is matched by its first
+    line; one whose first line the bootstrap changed is left as it is (the site's run reports that drift)."""
+    shared = shared_paragraphs(boot)
+    return "\n\n".join(shared.get(p.split("\n", 1)[0], p) for p in text.split("\n\n"))
+
+
 def no_skills_bootstrap(boot):
     """Bootstrap steps 1-3 replaced by a fetch of the published Skill."""
     a = boot.index("1. Update the Skills dependency")
@@ -329,6 +346,10 @@ def desired_files(repo, d, boot):
             rel = copy.relative_to(d)
             changes.append(f"remove {rel} (a version jamesward/skills main already had; the routine reads the released Skill)")
 
+    if repo in CUSTOM_MAINTENANCE and (d / ".factory/MAINTENANCE.md").exists():
+        site = (d / ".factory/MAINTENANCE.md").read_text()
+        write(".factory/MAINTENANCE.md", sync_site_paragraphs(site, boot),
+              ".factory/MAINTENANCE.md: current text of the paragraphs copied from the bootstrap")
     if repo in CUSTOM_MAINTENANCE or kind == "site":
         return kind, changes
 
