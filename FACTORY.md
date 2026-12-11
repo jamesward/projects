@@ -117,7 +117,7 @@ Manage routines with `/schedule list`, `/schedule update` and `/schedule run`, a
 **Waiting for a run without getting stuck.** `claude -p "/schedule run <trig_…>"` returns as soon as the run starts; the run takes minutes (2 to 10 for most maintenance runs), and each `factory-transcript.py` call itself takes a minute or more. So:
 - Never wait inside one long command (a `for … sleep 60` loop around `factory-transcript.py`, with a 30-minute tool timeout). It shows nothing until it ends, and a stuck call holds the whole session. Poll with separate, short commands instead: `sleep 120` on its own (at most a few minutes), then one check, then decide.
 - Check the cheap signal first: the run's effect on GitHub (`gh pr list -R <repo> --state all -L 3`, a merged PR, a new issue) answers "is it done" in a second. Read the transcript once, after that, to see how it went.
-- A run isn't over at its first `result:` line. Runs end a turn to wait for CI and wake up when it reports, so a transcript can have several. It's over when its PR is merged or labeled `needs-human`, or when the run list's end time stops moving.
+- A run isn't over at its first `result:` line. Runs end a turn to wait for CI and wake up when it reports, so a transcript can have several. It's over when its PR is merged or labeled `needs-human`, when its last `result:` says the merge was denied, or when the run list's end time stops moving.
 - Cap the wait at about 15 minutes. If the run still isn't done, say what you saw and stop waiting; don't start a second run of the same routine to check on the first.
 - Don't stop a background process with `pkill -f <pattern>` when the pattern is also in your own command line: it kills your shell. Use `kill $!` right after starting it, or `kill %1`.
 
