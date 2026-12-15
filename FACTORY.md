@@ -317,6 +317,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/soness` | Fri | 07:47 | `trig_01DUjSTXVrNMWFKDTifENS2t` |
 | `jamesward/sbt-local-deps` | Tue | 07:47 | `trig_01XcjtTgp7QDF8tPzuCoEGKC` |
 | `jamesward/tailwind4s` | Wed | 07:47 | `trig_015nPRkHYDKR22kPdYDDwWYH` |
+| `jamesward/kyo-gpui` | Mon | 07:47 | |
 
 ## Registries & Production Identifiers
 
@@ -636,6 +637,13 @@ Type-safe Tailwind CSS 4 for Scala 3: the `tw"…"` macro checks classes against
 
 Source: https://github.com/jamesward/tailwind4s
 Maven Central: com.jamesward:tailwind4s_3, com.jamesward:sbt-tailwind4s_sbt2_3
+
+
+### kyo-gpui
+
+Scala Native libraries that render kyo UIs in native GPUI windows: kyo-gpui (a kyo-ui backend) and kyo-gpui-kit (gpui-component widgets), over a Rust shim
+
+Source: https://github.com/jamesward/kyo-gpui
 
 
 ### SkillsJars
