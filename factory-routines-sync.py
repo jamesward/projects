@@ -270,7 +270,13 @@ def main():
                   "job_config.ccr.session_context, which drops it) to exactly this JSON array, and keep every other "
                   f"session_request.config field as it is: {json.dumps(AUTO_MODE_ENVIRONMENT)}\n"
                   "- Auto mode allow: set session_request.config.auto_mode_allow the same way, in the same update, to "
-                  f"exactly this JSON array: {json.dumps(AUTO_MODE_ALLOW)}\n")
+                  f"exactly this JSON array: {json.dumps(AUTO_MODE_ALLOW)}\n"
+                  # On 2026-12-22, 8 of 57 prompt updates were made as a prompt-only update first, which emptied both
+                  # auto mode fields; the server only accepts session_request when it includes environment_id.
+                  "- Make every change in one update call: the prompt, schedule and notifications together with "
+                  "session_request (including its environment_id and both auto mode fields). An update without "
+                  "session_request empties auto_mode_environment and auto_mode_allow, and the server rejects a "
+                  "session_request without environment_id.\n")
         if kind == "create":
             p = ("/schedule Create a new scheduled routine with exactly these settings and do not ask follow-up "
                  f"questions. Do not run it.\n{common}Afterwards, fetch it and report its id, name, cron and environment_id.")
