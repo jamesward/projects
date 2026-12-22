@@ -13,7 +13,7 @@
 Managed repos are the ones in FACTORY.md's schedule tables. For each, the default branch is
 compared with the canonical factory files:
 
-  .factory/MAINTENANCE.md    (Node and buildpack repos get the no-Skills-dependency variant and no MCP files)
+  .factory/MAINTENANCE.md    (Node, buildpack and GitHub Action repos get the no-Skills-dependency variant; Node repos no MCP files)
                              the bootstrap in the published zen-of-maintenance Skill (jamesward/skills main);
                              a no-Skills-dependency variant for NO_SKILLS_DEP; for CUSTOM_MAINTENANCE only
                              the paragraphs its own file copies from the bootstrap (matched by first line)
@@ -90,7 +90,9 @@ CUSTOM_MAINTENANCE = {"jamesward/ai4jvm", "MindviewLLC/podcast"}
 # Libraries released by hand whose dependents adopt changes only from a release: the digest lists
 # changes under these paths since the newest tag with this prefix (pklgha's action defaults reach
 # cfn-pkl-extras and easyracer only through a pklgha release).
-MANUAL_RELEASES = {"jamesward/pklgha": ("pklgha@", ("src/",))}
+MANUAL_RELEASES = {"jamesward/pklgha": ("pklgha@", ("src/",)),
+                   # Workflows use it as @v1, so a change reaches them only once the owner tags it.
+                   "jamesward/better-cache-action": ("v", ("action.yml", "better-cache.sh"))}
 
 NO_SKILLS_DEP = {"skillsjars/skillsjars-gradle-plugin", "skillsjars/skillsjars-maven-plugin",
                  "skillsjars/skillsjars-example-spring-ai"}
@@ -307,7 +309,9 @@ def desired_files(repo, d, boot):
     kind = "sbt" if (d / "build.sbt").exists() else (
         "jvm" if any((d / f).exists() for f in ("pom.xml", "build.gradle.kts", "build.gradle")) else (
         "node" if (d / "package.json").exists() else (
-        "buildpack" if (d / "bin/compile").exists() and (d / "bin/detect").exists() else "site")))
+        "buildpack" if (d / "bin/compile").exists() and (d / "bin/detect").exists() else (
+        # A GitHub Action repo (better-cache-action): no build of its own, sbt and Maven test fixtures.
+        "action" if any((d / f).exists() for f in ("action.yml", "action.yaml")) else "site"))))
 
     def write(rel, text, why):
         p = d / rel
@@ -353,22 +357,22 @@ def desired_files(repo, d, boot):
     if repo in CUSTOM_MAINTENANCE or kind == "site":
         return kind, changes
 
-    no_skills = repo in NO_SKILLS_DEP or kind in ("node", "buildpack")  # no SkillsJars for npm or bash
+    no_skills = repo in NO_SKILLS_DEP or kind in ("node", "buildpack", "action")  # no SkillsJars for npm, bash or an action
     text = no_skills_bootstrap(boot) if no_skills else boot
     write(".factory/MAINTENANCE.md", text, ".factory/MAINTENANCE.md: current bootstrap from the zen-of-maintenance Skill")
     if (d / ".factory/DAILY.md").exists():
         (d / ".factory/DAILY.md").unlink()
         changes.append("remove .factory/DAILY.md (renamed to MAINTENANCE.md)")
 
-    if kind == "buildpack":
-        # Buildpacks have sbt test fixtures: the javadocs server gives them get_latest_version
+    if kind in ("buildpack", "action"):
+        # Buildpacks and actions have sbt (or Maven) test fixtures: the javadocs server gives them get_latest_version
         # (Maven Central metadata is rate-limited in cloud sessions).
         write_json(".mcp.json", put_server(d / ".mcp.json", "javadocs", JAVADOCS, changes),
                    ".mcp.json: javadocs MCP server")
         write_json(".kiro/settings/mcp.json", put_server(d / ".kiro/settings/mcp.json", "javadocs", JAVADOCS, changes),
                    ".kiro/settings/mcp.json: javadocs MCP server")
-    if kind in ("node", "buildpack"):
-        # Only the Skill fetch (and, for buildpacks, javadocs) needs approving.
+    if kind in ("node", "buildpack", "action"):
+        # Only the Skill fetch (and, for buildpacks and actions, javadocs) needs approving.
         st = load_json(d / ".claude/settings.json")
         if st is None:
             changes.append(".claude/settings.json: not valid JSON, left alone")
@@ -377,13 +381,13 @@ def desired_files(repo, d, boot):
         allow = st.setdefault("permissions", {}).setdefault("allow", [])
         if f"Bash({FETCH_CMD})" not in allow:
             allow.append(f"Bash({FETCH_CMD})")
-        if kind == "buildpack":
+        if kind in ("buildpack", "action"):
             en = st.setdefault("enabledMcpjsonServers", [])
             if "javadocs" not in en:
                 en.append("javadocs")
         if json.dumps(st, sort_keys=True) != before:
             write_json(".claude/settings.json", st, ".claude/settings.json: approve the Skill fetch"
-                       + (" and javadocs" if kind == "buildpack" else ""))
+                       + (" and javadocs" if kind in ("buildpack", "action") else ""))
         return kind, changes
 
     if kind == "sbt":

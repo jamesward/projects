@@ -26,6 +26,8 @@ if has build.sbt; then
   done
 elif has pom.xml || has build.gradle.kts || has build.gradle; then
   files="$files .mcp.json .claude/settings.json .kiro/settings/mcp.json"   # Maven/Gradle: javadocs MCP
+elif has action.yml || has action.yaml; then
+  files="$files .mcp.json .claude/settings.json .kiro/settings/mcp.json"   # GitHub Actions: javadocs MCP for the fixtures
 elif has package.json; then
   files="$files .claude/settings.json package-lock.json"                  # Node projects: no MCP
 else
