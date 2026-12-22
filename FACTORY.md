@@ -318,7 +318,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/sbt-local-deps` | Tue | 07:47 | `trig_01XcjtTgp7QDF8tPzuCoEGKC` |
 | `jamesward/tailwind4s` | Wed | 07:47 | `trig_015nPRkHYDKR22kPdYDDwWYH` |
 | `jamesward/kyo-gpui` | Mon | 07:47 | `trig_01XxFrLheVGhq7LZhz3xwBCv` |
-| `jamesward/better-cache-action` | Tue | 07:57 | |
+| `jamesward/better-cache-action` | Tue | 07:57 | `trig_01DwqsU3gWRacxDZmhWC9rrD` |
 
 ## Registries & Production Identifiers
 
