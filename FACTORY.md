@@ -318,6 +318,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/sbt-local-deps` | Tue | 07:47 | `trig_01XcjtTgp7QDF8tPzuCoEGKC` |
 | `jamesward/tailwind4s` | Wed | 07:47 | `trig_015nPRkHYDKR22kPdYDDwWYH` |
 | `jamesward/kyo-gpui` | Mon | 07:47 | `trig_01XxFrLheVGhq7LZhz3xwBCv` |
+| `jamesward/better-cache-action` | Tue | 07:57 | |
 
 ## Registries & Production Identifiers
 
@@ -387,6 +388,13 @@ Source: https://github.com/jamesward/agent-integration-demo
 
 Source: https://github.com/jamesward/ai4jvm
 AWS Infra: https://github.com/jamesward/domains (`domains.pkl`, `["ai4jvm.com"] { staticSite { githubRepo = "jamesward/ai4jvm" } }`). Deploys on every push to `main`.
+
+
+### better-cache-action
+
+GitHub Action that caches sbt and Maven dependencies across dependency updates, saved only on the default branch, with Google's Maven Central mirror first. zen-of-projects ("Dependency cache in CI") has every sbt and Maven workflow use it as `jamesward/better-cache-action@v1`, and pklgha's sbt and Maven templates emit it. Releases are manual (tags `vX.Y.Z`, with `v1` moved to the newest), so the digest lists changes to `action.yml` and `better-cache.sh` since the last tag. `factory-sync.py` treats it as an `action` repo: the no-Skills-dependency bootstrap and the `javadocs` MCP server for its test fixtures.
+
+Source: https://github.com/jamesward/better-cache-action
 
 
 ### cfn-extras-resource
