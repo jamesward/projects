@@ -14,6 +14,9 @@ java -version
 # --- shellcheck: the Heroku buildpack routines validate with it ---
 if [ "$APT_OK" = 1 ]; then timeout 180 apt-get install -y -qq -o Acquire::http::Timeout=20 shellcheck || echo "shellcheck install failed (non-fatal)"; else echo "apt unavailable; skipping shellcheck (non-fatal)"; fi
 
+# --- Scala Native toolchain: the packages buildpack-scala-native installs on Heroku, so Scala Native projects (json-paste) can run nativeLink; liburing-dev makes kyo-net's io_uring shim real (projects#103) ---
+if [ "$APT_OK" = 1 ]; then timeout 240 apt-get install -y -qq -o Acquire::http::Timeout=20 clang libssl-dev liburing-dev zlib1g-dev || echo "Scala Native toolchain install failed (non-fatal)"; else echo "apt unavailable; skipping the Scala Native toolchain (non-fatal)"; fi
+
 # --- Pkl CLI: repos with workflows written in Pkl regenerate their YAML with it (Java build, from the mirror). The wrapper gives Pkl the cloud proxy's CA (pklgha#12), which package:// fetches need ---
 PKL_VERSION=0.32.2
 PKL_PATH="org/pkl-lang/pkl-cli/$PKL_VERSION/pkl-cli-$PKL_VERSION-all.jar"
