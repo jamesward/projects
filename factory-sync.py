@@ -182,19 +182,28 @@ def release_tags():
 
 def skill_text():
     """The released zen-of-maintenance Skill, which holds the bootstrap (FACTORY_SKILL_FILE overrides it,
-    for testing an unreleased Skill locally), from a shallow clone of the newest jamesward/skills release tag.
+    for testing an unreleased Skill locally), from a shallow clone of the release tag the `skills` server serves.
     Routines read the released Skills (the `skills` server serves the latest release), so the bootstrap is the
     released one too: a change merged to jamesward/skills main reaches the repos only once it's released."""
     if os.environ.get("FACTORY_SKILL_FILE"):
         return Path(os.environ["FACTORY_SKILL_FILE"]).read_text()
-    tags = release_tags()
-    if not tags:
-        sys.exit(f"no skills-X.Y.Z release tag on {SKILLS_REPO}")
+    tag = f"skills-{served_skills_version()}"
+    if tag not in release_tags():
+        sys.exit(f"SkillsJars serves {JAMESWARD_SKILLS} {tag[len('skills-'):]}, but {SKILLS_REPO} has no tag {tag}")
     with tempfile.TemporaryDirectory() as t:
-        run("git", "clone", "-q", "--depth", "1", "--branch", tags[-1], SKILLS_REPO, t)
+        run("git", "clone", "-q", "--depth", "1", "--branch", tag, SKILLS_REPO, t)
         if not (Path(t) / SKILL_PATH).exists():
-            sys.exit(f"{SKILL_PATH} isn't in {SKILLS_REPO} {tags[-1]}")
+            sys.exit(f"{SKILL_PATH} isn't in {SKILLS_REPO} {tag}")
         return (Path(t) / SKILL_PATH).read_text()
+
+
+def served_skills_version():
+    """The com.jamesward:skills version the `skills` server serves: SkillsJars' latest. A release's tag exists before
+    Maven Central and SkillsJars have the release (2026-12-23: tag skills-0.0.35 while SkillsJars still served 0.0.34),
+    so the bootstrap follows what the server serves, never a newer tag."""
+    g, a = JAMESWARD_SKILLS.split(":")
+    out = run("curl", "-fsS", "--retry", "3", f"{SKILLSJARS}/{g}/{a}/latest").stdout
+    return json.loads(out)["version"]
 
 
 TEST_SKILL_COPIES = ".factory/skills"  # .factory/skills/<skill>/SKILL.md

@@ -157,7 +157,7 @@ The conventions are zen-of-projects "Node.js Projects". Set up this way: `jamesw
 
 ## Factory Setup: Blood Projects
 
-The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`). Its CI still installs Blood from a `BLOOD_VERSION`, which its next run replaces with `setup-blood`; the libraries (`blood-*`) aren't managed yet (TODO.md "Skills over MCP").
+The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`) and the libraries in "Blood libraries" (2026-12-23). rss2mcp's CI still installs Blood from a `BLOOD_VERSION`, which its next run replaces with `setup-blood`.
 
 1. **One-time:** the `JDK25` environment installs lld and the latest `blood` (`jdk25-setup.sh`); `blood` downloads the version a repo pins on first use. Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
 2. **Seed the repo:** the `toolchain:` pin in the root `workspace.blood` or `package.blood`, CI with `setup-blood` reading it, and `AGENTS.md`. Check that the blood SkillsJar for the pin is published (`curl -fsS https://www.skillsjars.com/com.skillsjars/anomalyco__blood__blood/latest`), else deploy the tag first.
@@ -199,7 +199,7 @@ The guidance is the `zen-of-websites` Skill, plus zen-of-maintenance for the rol
 Without `--apply` the script prints what it would open, update or close. It only checks what a script can decide; findings that need judgment are for the evaluator in TODO.md.
 
 [`factory-sync.py`](factory-sync.py) keeps the factory-owned files in every managed repo (the repos in "Managed Repos & Schedules") equal to the factory's current versions, without running any repo's routine:
-- `.factory/MAINTENANCE.md`: the bootstrap from the zen-of-maintenance Skill of the latest jamesward/skills release (tag `skills-X.Y.Z`). ai4jvm and podcast keep their own.
+- `.factory/MAINTENANCE.md`: the bootstrap from the zen-of-maintenance Skill of the jamesward/skills release the `skills` server serves (SkillsJars' latest `com.jamesward:skills`, tag `skills-X.Y.Z`): a new tag exists before Maven Central has the release. ai4jvm and podcast keep their own.
 - sbt repos: `sbta` and `sbta.bat` from sbta's latest release, no `sbt`/`sbt.bat`/sbt-mcp, and `./sbta` in CI and docs (see "MCP in routines").
 - The factory-owned entries in `.mcp.json`, `.claude/settings.json` and `.kiro/settings/mcp.json`: `skills` in every repo, and `sbta` or `javadocs`. Other servers and settings are kept.
 - Blood repos: the `skills` URL names the blood SkillsJar at the `toolchain:` pin's version once it's published (zen-of-projects "Blood Projects"). Until then the URL keeps the published version it had, and the `blood-skill` finding lists the repo.
@@ -328,6 +328,13 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/tailwind4s` | Wed | 07:47 | `trig_015nPRkHYDKR22kPdYDDwWYH` |
 | `jamesward/kyo-gpui` | Mon | 07:47 | `trig_01XxFrLheVGhq7LZhz3xwBCv` |
 | `jamesward/better-cache-action` | Tue | 07:57 | `trig_01DwqsU3gWRacxDZmhWC9rrD` |
+| `jamesward/blood-testcontainers` | Mon | 07:57 | `trig_018oe9rRrrwVBV4t4nBZy1cG` |
+| `jamesward/blood-jwt` | Wed | 07:57 | `trig_01Juj5TmzL59cyhSfeviefZu` |
+| `jamesward/blood-fetch` | Thu | 07:57 | `trig_01Lhj8g6LypuNnDb46eynGie` |
+| `jamesward/blood-html` | Fri | 07:57 | `trig_017wZtRXXhwGMrRGgjDAcmNm` |
+| `jamesward/blood-feed` | Mon | 08:07 | `trig_01CEhemh8RJWw2sMuac8LAxb` |
+| `jamesward/blood-mcp` | Tue | 08:07 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
+| `jamesward/buildpack-blood` | Wed | 08:07 | `trig_01DEAGrJ4BcKipmRre94fxSD` |
 
 ## Registries & Production Identifiers
 
@@ -406,6 +413,18 @@ GitHub Action that caches sbt and Maven dependencies across dependency updates, 
 Source: https://github.com/jamesward/better-cache-action
 
 
+### Blood libraries
+
+James Ward's libraries for the Blood language (`anomalyco/blood`), each fetched by the others and by rss2mcp as a `.Git` dependency (branch `main`, pinned by each user's `package.lock`). Managed weekly (zen-of-projects "Blood Projects").
+
+- blood-testcontainers: Testcontainers for Blood, over Docker's Engine API. Source: https://github.com/jamesward/blood-testcontainers
+- blood-jwt (package `jose`): JWS, JWT and JWK Sets. Source: https://github.com/jamesward/blood-jwt
+- blood-fetch: fetching URLs with SSRF checks and limits, and a TLS 1.2 client for hosts without TLS 1.3. Source: https://github.com/jamesward/blood-fetch
+- blood-html: HTML to text, matching jsoup. Source: https://github.com/jamesward/blood-html
+- blood-feed: RSS and Atom parsing, matching Rome. Source: https://github.com/jamesward/blood-feed
+- blood-mcp: an MCP server and client library, conformance-tested. Source: https://github.com/jamesward/blood-mcp
+
+
 ### cfn-extras-resource
 
 CloudFormation Extras Resource
@@ -474,6 +493,13 @@ Source: https://github.com/jamesward/hello-spring-ai-bedrock
 Small sample of ZIO HTTP
 
 Source: https://github.com/jamesward/hello-zio-http
+
+
+### Heroku Buildpack Blood
+
+Builds Blood apps on Heroku and ships only the executable; rss2mcp uses it. Managed weekly (zen-of-projects "Heroku Buildpack Projects": `bin/` changes need a human, because every app builds with `main`).
+
+Source: https://github.com/jamesward/buildpack-blood
 
 
 ### Heroku Buildpack Scala
