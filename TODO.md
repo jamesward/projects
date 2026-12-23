@@ -1,5 +1,17 @@
 # TODO
 
+## Skills over MCP (DESIGN.md 16)
+
+Every repo reads the released Skills from SkillsJars' MCP server, `skills` (`https://www.skillsjars.com/mcp?skill=com.jamesward:skills`, plus the blood SkillsJar at the toolchain's version in Blood repos). skillsjars.com serves `?skill=` since skillsjars `e761e80`. The Skill side is jamesward/skills#105; `factory-sync.py` adds the `skills` entry to every repo and keeps the released bootstrap until a release has the new one (`LEGACY_MARKER`).
+
+1. **Verify in a routine first** (DESIGN.md 8): on the default branch of `jamesward/semver-as-a-service` (Node) and one sbt repo, put the new bootstrap (skills#105) into `.factory/MAINTENANCE.md` and the `skills` server into `.mcp.json` and `.claude/settings.json` by hand, with no `.factory/skills/` copies, and run the routine on demand before the next daily sync writes the released bootstrap back. The transcript must show `ReadMcpResourceTool` reading `zen-of-maintenance` and `zen-of-projects` from `skills`, with no denial, and the run must go on to its usual steps.
+2. Merge the factory PR, then `./factory-sync.py` and `--apply`: every repo gets the `skills` server; `MAINTENANCE.md` doesn't change while the released bootstrap is the old one.
+3. Merge skills#105 and release `com.jamesward:skills`. The next sync writes the new bootstrap everywhere and removes the Skill-clone permission. Update the Skill-reading paragraph of ai4jvm's and podcast's own `MAINTENANCE.md` by hand (the sync only syncs the paragraphs they copy).
+4. Each repo's next runs remove the SkillsJars build plugin, the `com.jamesward:skills` dependency and `.kiro/skills/` (zen-of-projects "Skills and MCP live in the project"). Check a few PRs.
+5. Remove the transition from `factory-sync.py` once every repo has the new bootstrap: `LEGACY_MARKER`, `NO_SKILLS_DEP`, `FETCH_CMD`, `OLD_FETCH_CMDS`, `no_skills_bootstrap` and the Skill-fetch permission code (keep removing a leftover permission).
+6. **Blood repos:** deploy `anomalyco/blood` at `v0.0.20` on SkillsJars (in progress, the owner). Re-paste `jdk25-setup.sh` into the `JDK25` environment (lld and `blood`). `rss2mcp` is managed already: check its first run on the new bootstrap. Seed each library (FACTORY.md "Factory Setup: Blood Projects": `toolchain:` pin, `setup-blood` CI, no `BLOOD_VERSION` copy), add it to a schedule table, run `./factory-routines-sync.py --apply`, and run one routine on demand.
+7. Later, the owner's decision: let the sync deploy a missing Blood tag to SkillsJars itself (`POST /deploy` with `tag`) instead of filing the `blood-skill` finding. It publishes a permanent artifact to Maven Central.
+
 ## heroku-ops: watching and fixing production apps
 
 Goal: every factory Heroku app is watched by one service, and an incident reaches the owner as an issue with evidence and, where possible, a proposed fix, without the owner noticing the outage first. Design rules: DESIGN.md 1, 6, 7, 9-14. Repo: `jamesward/heroku-ops` (Scala server on Heroku, built from the zen-of-projects Skill), app `jw-heroku-ops`.
