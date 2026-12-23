@@ -352,8 +352,8 @@ def blood_skill_versions():
     """The published versions of the blood SkillsJar, or None if SkillsJars couldn't be asked."""
     if not _blood_versions:
         try:
-            out = run("curl", "-fsS", "--retry", "3", "-H", "Accept: application/json",
-                      f"{SKILLSJARS}/?q={BLOOD_SKILL.split(':')[1]}").stdout
+            # `q` matches a SkillsJar's name and description, not its artifactId; the coordinates are checked below.
+            out = run("curl", "-fsS", "--retry", "3", "-H", "Accept: application/json", f"{SKILLSJARS}/?q=blood").stdout
             jars = json.loads(out).get("skillsJars", [])
             _blood_versions.append({v for j in jars if f"{j['groupId']}:{j['artifactId']}" == BLOOD_SKILL
                                     for v in j.get("versions", [])})
