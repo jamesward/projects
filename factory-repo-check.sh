@@ -28,10 +28,12 @@ elif has pom.xml || has build.gradle.kts || has build.gradle; then
   files="$files .mcp.json .claude/settings.json .kiro/settings/mcp.json"   # Maven/Gradle: javadocs MCP
 elif has action.yml || has action.yaml; then
   files="$files .mcp.json .claude/settings.json .kiro/settings/mcp.json"   # GitHub Actions: javadocs MCP for the fixtures
+elif has package.blood || has workspace.blood; then
+  files="$files .mcp.json .claude/settings.json .kiro/settings/mcp.json"   # Blood: the skills MCP server
 elif has package.json; then
-  files="$files .claude/settings.json package-lock.json"                  # Node projects: no MCP
+  files="$files .mcp.json .claude/settings.json package-lock.json"        # Node projects: the skills MCP server
 else
-  files="$files .slugignore"                                              # static sites: no MCP
+  files="$files .mcp.json .slugignore"                                    # static sites: the skills MCP server
 fi
 for f in $files; do
   if has "$f"; then ok "$f"; else todo "$f (missing)"; fi
