@@ -7,7 +7,7 @@ Why the factory is built this way, and the principles every change to it follows
 2. Shared registries and production identifiers.
 3. The project list.
 
-**All guidance and conventions live in the zen-of-projects Skill, and the routines in the zen-of-maintenance Skill** (`com.jamesward:skills`, source `~/projects/skills-jamesward`; zen-of-projects is also published at https://start.jamesward.com). Project-specific facts and exceptions live in each project's `AGENTS.md`. Don't add guidelines here; add them to the Skill. [AGENTS.md](AGENTS.md) lists where everything else goes.
+**All guidance and conventions live in the zen-of-projects Skill, and the routines in the zen-of-maintenance Skill** (`com.jamesward:skills`, source `~/projects/skills-jamesward`; zen-of-projects is also published at https://start.jamesward.com). Every repo's agents read the released Skills from SkillsJars' MCP server, `skills` (DESIGN.md 16). Project-specific facts and exceptions live in each project's `AGENTS.md`. Don't add guidelines here; add them to the Skill. [AGENTS.md](AGENTS.md) lists where everything else goes.
 
 ## Branches
 
@@ -130,20 +130,17 @@ These use the same routine, environment and `MAINTENANCE.md` as sbt projects. Th
 
 1. **One-time:** GitHub access and the `JDK25` environment, as in sbt steps 1–2. `jdk25-setup.sh` also prefers the Google mirror for Gradle (an init script in `~/.gradle/init.d/` that puts it first in the build's own repositories) and Maven (an active profile in `~/.m2/settings.xml`), with Maven Central as the fallback. Before that, spring-ai-mcp-demo and mcp-apps-demo routines failed on `Received status code 429 from server: Too Many Requests` from Maven Central (2026-10-06). Verified locally with fresh caches: every download came from the mirror, for settings-level, project-level and Maven repositories.
 2. **Seed the repo,** using the snippets in the Skill. The first routine run aligns the rest.
-   - Add the SkillsJars plugin with the `com.jamesward:skills` dependency (Maven: `com.skillsjars:maven-plugin` with `<dir>.kiro/skills</dir>`; Gradle: `com.skillsjars.gradle-plugin` with `skill(...)`), and add `.kiro/skills/` to `.gitignore`.
-   - Add a `javadocs` HTTP server (`https://www.javadocs.dev/mcp`) to `.mcp.json` and `.kiro/settings/mcp.json`, and approve it in `.claude/settings.json` (`enabledMcpjsonServers`).
-   - Copy `.factory/MAINTENANCE.md` from any sbt repo. It's the same file for every build tool.
-   - Write a minimal `AGENTS.md`: what the project is, the Skills, the exact wrapper commands, the `javadocs` MCP server, and any exceptions (for example a library that targets Java 8).
-   - Verify that `./mvnw -q skillsjars:extract` or `./gradlew extractSkillsJars` fills `.kiro/skills/`. Then commit and push.
+   - Add the `skills` and `javadocs` HTTP servers to `.mcp.json` and `.kiro/settings/mcp.json`, and approve them in `.claude/settings.json` (`enabledMcpjsonServers`). `./factory-sync.py <owner/repo>` writes both, and `.factory/MAINTENANCE.md`, once the repo is in a schedule table.
+   - Write a minimal `AGENTS.md`: what the project is, the Skills, the exact wrapper commands, the MCP servers, and any exceptions (for example a library that targets Java 8). Then commit and push.
 3. **Create the routine** exactly as in sbt step 4.
 
 Verified end to end after the browser App step. In each case the run pushed, opened a PR, waited for its CI to pass, and squash-merged it:
 - webjars-locator-lite (Maven, routine `trig_01Q2pMzUC7gDg1RG8NEzDVd2`): PR #26.
 - hello-spring-ai-bedrock (Gradle/Kotlin, routine `trig_01XQvq7iqTV3hXCod3eXWHij`): PR #10, which enabled `allWarningsAsErrors`.
 
-**Testing an unreleased Skill:** copy `~/projects/skills-jamesward/skills/<skill>/SKILL.md` (for example `zen-of-maintenance` or `zen-of-projects`) to `.factory/skills/<skill>/SKILL.md` in the repo under test. `MAINTENANCE.md` step 3 reads that copy instead of the extracted one. Delete it once the Skill is released and the repo's `com.jamesward:skills` pin includes the change. The daily factory sync also removes a copy whose exact content `jamesward/skills` main has had (it's then a stale copy that holds the routine back from newer versions; 2026-11-04 found six, all from 2026-10-30), so a forgotten copy lasts at most until the change merges.
+**Testing an unreleased Skill:** copy `~/projects/skills-jamesward/skills/<skill>/SKILL.md` (for example `zen-of-maintenance` or `zen-of-projects`) to `.factory/skills/<skill>/SKILL.md` in the repo under test. `MAINTENANCE.md` step 1 reads that copy instead of the one the `skills` server serves. Delete it once the Skill is released. The daily factory sync also removes a copy whose exact content a `jamesward/skills` release has had (it's then a stale copy that holds the routine back from newer versions; 2026-11-04 found six, all from 2026-10-30), so a forgotten copy lasts at most until the change is released. To test a new bootstrap, also put it in the repo's `.factory/MAINTENANCE.md` by hand and run the routine before the next daily sync, which writes back the released one.
 
-**Repos without the Skills dependency:** the SkillsJars plugins themselves and their examples (`skillsjars-gradle-plugin`, `skillsjars-maven-plugin`, `skillsjars-example-spring-ai`) don't depend on `com.jamesward:skills`: in a plugin's own build or a published example it would muddy what the project demonstrates. Their `.factory/MAINTENANCE.md` replaces bootstrap steps 1–3 with a shallow clone of jamesward/skills into `/tmp/jamesward-skills` (pre-approved in `.claude/settings.json`), and `AGENTS.md` records the exception. A `curl` of https://start.jamesward.com got HTTP 403 from the cloud proxy (its redirect to the raw file is refused), so all three routines stopped at step 1 (2026-10-06/07).
+**The SkillsJars plugins and their example** (`skillsjars-gradle-plugin`, `skillsjars-maven-plugin`, `skillsjars-example-spring-ai`) read the factory's Skills from the `skills` server like every repo; SkillsJars in their builds is their product, not how they get the Skills. Until a `jamesward/skills` release has the bootstrap that reads the `skills` server, `factory-sync.py` still gives them, and the repos without a JVM build, the old variant that clones jamesward/skills into `/tmp/jamesward-skills` (`LEGACY_MARKER`; TODO.md "Skills over MCP").
 
 ## Factory Setup: Node.js Projects
 
@@ -154,13 +151,22 @@ The conventions are zen-of-projects "Node.js Projects". Set up this way: `jamesw
    - CI on push to the default branch and PRs: `actions/setup-node` with `node-version-file: package.json`, `npm ci`, `npm test`, and a server smoke test;
    - `AGENTS.md`: commands, production app and URL, exceptions;
    - no `.github/dependabot.yml`.
-2. **Factory files:** `factory-sync.py` treats a repo with `package.json` and no JVM build as `node`: it writes the no-Skills-dependency `MAINTENANCE.md` (npm has no SkillsJars) and approves the Skill clone in `.claude/settings.json`; no MCP files.
+2. **Factory files:** `factory-sync.py` treats a repo with `package.json` and no JVM build as `node`: it writes `MAINTENANCE.md` and the `skills` MCP server, and nothing else.
 3. **Production:** a merge to the default branch deploys when the Heroku app has GitHub auto-deploy. JVM servers on other buildpacks (Gradle/Maven) have the config var `JAVA_TOOL_OPTIONS=-XX:+ExitOnOutOfMemoryError` (set 2026-10-16 on login-jamesward-dev, mcp-apps-demo, mcp-sample); Scala servers get it from buildpack-scala. Check `heroku releases --app <app>` and the URL after the first merge.
 4. **GitHub access and routine:** the same as for sbt projects.
 
+## Factory Setup: Blood Projects
+
+The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`). Its CI still installs Blood from a `BLOOD_VERSION`, which its next run replaces with `setup-blood`; the libraries (`blood-*`) aren't managed yet (TODO.md "Skills over MCP").
+
+1. **One-time:** the `JDK25` environment installs lld and the latest `blood` (`jdk25-setup.sh`); `blood` downloads the version a repo pins on first use. Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
+2. **Seed the repo:** the `toolchain:` pin in the root `workspace.blood` or `package.blood`, CI with `setup-blood` reading it, and `AGENTS.md`. Check that the blood SkillsJar for the pin is published (`curl -fsS https://www.skillsjars.com/com.skillsjars/anomalyco__blood__blood/latest`), else deploy the tag first.
+3. **Factory files:** `factory-sync.py` treats a repo with `package.blood` or `workspace.blood` as `blood`: `MAINTENANCE.md` and the `skills` server with the blood Skill at the pinned version.
+4. **GitHub access and routine:** the same as for sbt projects. Heroku servers use `jamesward/buildpack-blood`.
+
 ## Factory Setup: Websites (draft)
 
-The guidance is the `zen-of-websites` Skill, plus zen-of-maintenance for the rolling PR, merging and steps 8 and 9, and zen-of-projects for the conventions. Static sites have no build, so their routine reads the Skills from a clone of `jamesward/skills` main instead of SkillsJars (so a merged Skill change reaches the sites without a release) (a fetch of https://start.jamesward.com gets HTTP 403 in cloud sessions). They don't use MCP servers. Their `.factory/MAINTENANCE.md` is written by hand, except the paragraphs it copies from the bootstrap: `factory-sync.py` (`CUSTOM_MAINTENANCE`) keeps those current, matching each by its first line, so a bootstrap edit that changes a paragraph's first line needs the site files updated by hand. Sites set up this way: `jamesward/ai4jvm` (daily) and `MindviewLLC/podcast` (happypathprogramming.com, weekly, routine `podcast maintenance`; the local clone is `~/projects/happypathprogramming`; its regeneration rules live in its `AGENTS.md` and `.scripts/`). For Lighthouse, a site routine uses the image's Chromium (`/opt/pw-browsers/chromium`) and stops its local server with `kill "$SERVER"`, not `pkill`, which the classifier denies.
+The guidance is the `zen-of-websites` Skill, plus zen-of-maintenance for the rolling PR, merging and steps 8 and 9, and zen-of-projects for the conventions. Their routine reads the Skills from the `skills` MCP server, like every repo; it's their only MCP server. Their `.factory/MAINTENANCE.md` is written by hand, except the paragraphs it copies from the bootstrap: `factory-sync.py` (`CUSTOM_MAINTENANCE`) keeps those current, matching each by its first line, so a bootstrap edit that changes a paragraph's first line needs the site files updated by hand. Sites set up this way: `jamesward/ai4jvm` (daily) and `MindviewLLC/podcast` (happypathprogramming.com, weekly, routine `podcast maintenance`; the local clone is `~/projects/happypathprogramming`; its regeneration rules live in its `AGENTS.md` and `.scripts/`). For Lighthouse, a site routine uses the image's Chromium (`/opt/pw-browsers/chromium`) and stops its local server with `kill "$SERVER"`, not `pkill`, which the classifier denies.
 
 1. **Infrastructure:** each site's hosting is defined in `~/projects/domains/domains.pkl` (repo `jamesward/domains`) as a `staticSite` entry with `githubRepo = "<owner>/<repo>"`. The `staticSite` pattern comes from `cfn-pkl-extras`. It creates the S3 bucket, CloudFront distribution and DNS, plus a CodeBuild project that runs on every push to the site repo's default branch:
    - it syncs the repo to S3 (`aws s3 sync --delete`, skipping the globs listed in `.slugignore`)
@@ -184,6 +190,7 @@ The guidance is the `zen-of-websites` Skill, plus zen-of-maintenance for the rol
 - `settings`: GitHub settings that differ, including Dependabot alerts turned off (`factory-github-settings.py`'s check; fix with its `--apply` locally).
 - `sync-failed`: one issue listing every repo the sync failed on (`!!`), with each error. A failed repo is retried once at the end of the run, after 3 minutes, and only a second failure counts: GitHub's push and API endpoints fail in bursts (2026-11-04: 16 repos got `Internal Server Error` or `fatal error in commit_refs` on push within 7 minutes, filed then as 16 separate issues). `git push` also retries a 5xx up to 4 times, and a PR create that answers 422 after a retried 5xx uses the PR that is already there.
 - `stale-sync-prs`: `Factory sync:` PRs open more than 7 days, so the repos' maintenance runs aren't merging them.
+- `blood-skill`: Blood repos whose `toolchain:` pin has no published `com.skillsjars:anomalyco__blood__blood` SkillsJar. Deploy `anomalyco/blood` at that tag on https://www.skillsjars.com; the next sync moves the URLs to it.
 
 **Red CI goes to the repo, not here.** The same run checks the latest commit on each managed repo's default branch. When its checks failed, the run keeps one issue open in that repo, titled `CI is failing on <branch>` and labeled `ci-red` (not `needs-human`), so the repo's next maintenance run fixes it first (zen-of-maintenance step 9); it closes the issue with a comment once the branch is green. Checks still running, none at all, or an unreadable repo leave an open issue as it is. The "## Red CI" section of the output lists them.
 
@@ -192,9 +199,10 @@ The guidance is the `zen-of-websites` Skill, plus zen-of-maintenance for the rol
 Without `--apply` the script prints what it would open, update or close. It only checks what a script can decide; findings that need judgment are for the evaluator in TODO.md.
 
 [`factory-sync.py`](factory-sync.py) keeps the factory-owned files in every managed repo (the repos in "Managed Repos & Schedules") equal to the factory's current versions, without running any repo's routine:
-- `.factory/MAINTENANCE.md`: the bootstrap from the published zen-of-maintenance Skill (jamesward/skills `main`), or the no-Skills-dependency variant. ai4jvm and podcast keep their own.
+- `.factory/MAINTENANCE.md`: the bootstrap from the zen-of-maintenance Skill of the latest jamesward/skills release (tag `skills-X.Y.Z`). ai4jvm and podcast keep their own.
 - sbt repos: `sbta` and `sbta.bat` from sbta's latest release, no `sbt`/`sbt.bat`/sbt-mcp, and `./sbta` in CI and docs (see "MCP in routines").
-- The factory-owned entries in `.mcp.json`, `.claude/settings.json` and `.kiro/settings/mcp.json` (`sbta` or `javadocs`). Other servers and settings are kept.
+- The factory-owned entries in `.mcp.json`, `.claude/settings.json` and `.kiro/settings/mcp.json`: `skills` in every repo, and `sbta` or `javadocs`. Other servers and settings are kept.
+- Blood repos: the `skills` URL names the blood SkillsJar at the `toolchain:` pin's version once it's published (zen-of-projects "Blood Projects"). Until then the URL keeps the published version it had, and the `blood-skill` finding lists the repo.
 - No `.github/dependabot.yml`; a `needs-human` label.
 
 `AGENTS.md` and everything else stay with each repo's maintenance routine. Without arguments the script only reports; `--apply` opens or updates one `Factory sync:` PR per drifted repo, from the branch `claude/factory-sync`, and squash-merges it once its CI has run and passed. Missing CI, or CI that still fails after one re-run of the failed jobs, gets `needs-human` and a comment; checks still running are left for the next run. A sync PR whose CI passed is merged even if it carries `needs-human`, and the label is removed: routines add it when they can't merge (2026-11-30, no merge tool), and nothing else would ever merge it. Pass `owner/repo` arguments to limit it.
@@ -209,7 +217,7 @@ The routine `factory sync` (`trig_01NUJivtCGbUbQCyZjZAju5w`, daily 05:07 America
 
 **Classifier denials.** The auto mode classifier has denied `--apply` ("Permission Grant", "Modify Shared Resources", and from 2026-10-25 "Merge Without Review" in every run, hence `--no-merge`). A denied run still reports `SUCCEEDED`; the denial is only in the transcript and the emailed reply. A `.claude/settings.json` allowlist doesn't help (the classifier doesn't read `autoMode` from project settings), and an authorization sentence in the prompt only helped some days. The routine's own session config carries it: `auto_mode_environment` names the five owners' GitHub orgs as the owner's trusted source control, and `auto_mode_allow` describes and allows the sync's push, PR and merge-after-CI, and the findings issues in this repo. Both include `$defaults`. Set them through the routine's `session_request.config` (writing them into `job_config.ccr.session_context` is silently dropped). **Changing the routine's prompt through `/schedule update` can reset these two fields to empty** (it did on 2026-11-03): in the same update, set the prompt and both fields, then fetch the routine and compare. The prompt also runs `--digest` first, so the digest is emailed even if `--apply` is denied.
 
-Run it locally the same way after editing the factory (`./factory-sync.py`, then `--apply`). Verified 2026-10-05: a cloud session `add_repo`'d all 44 repos without prompts and the report took 88s; locally `--apply` opened, CI-checked and merged toolbook PR #99. In cloud sessions the script reads the Skill from a clone of jamesward/skills, because the git proxy refuses start.jamesward.com's redirect to the raw file (HTTP 403).
+Run it locally the same way after editing the factory (`./factory-sync.py`, then `--apply`). Verified 2026-10-05: a cloud session `add_repo`'d all 44 repos without prompts and the report took 88s; locally `--apply` opened, CI-checked and merged toolbook PR #99. The script reads the bootstrap from a shallow clone of the newest jamesward/skills release tag (in cloud sessions the git proxy refuses start.jamesward.com's redirect to the raw file, HTTP 403).
 
 ## Heroku control (watched apps)
 
@@ -393,7 +401,7 @@ AWS Infra: https://github.com/jamesward/domains (`domains.pkl`, `["ai4jvm.com"] 
 
 ### better-cache-action
 
-GitHub Action that caches sbt and Maven dependencies across dependency updates, saved only on the default branch, with Google's Maven Central mirror first. zen-of-projects ("Dependency cache in CI") has every sbt and Maven workflow use it as `jamesward/better-cache-action@v1`, and pklgha's sbt and Maven templates emit it. Releases are manual (tags `vX.Y.Z`, with `v1` moved to the newest), so the digest lists changes to `action.yml` and `better-cache.sh` since the last tag. `factory-sync.py` treats it as an `action` repo: the no-Skills-dependency bootstrap and the `javadocs` MCP server for its test fixtures.
+GitHub Action that caches sbt and Maven dependencies across dependency updates, saved only on the default branch, with Google's Maven Central mirror first. zen-of-projects ("Dependency cache in CI") has every sbt and Maven workflow use it as `jamesward/better-cache-action@v1`, and pklgha's sbt and Maven templates emit it. Releases are manual (tags `vX.Y.Z`, with `v1` moved to the newest), so the digest lists changes to `action.yml` and `better-cache.sh` since the last tag. `factory-sync.py` treats it as an `action` repo: the bootstrap, the `skills` MCP server, and `javadocs` for its test fixtures.
 
 Source: https://github.com/jamesward/better-cache-action
 

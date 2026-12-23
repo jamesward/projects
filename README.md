@@ -36,7 +36,7 @@ flowchart LR
     ops["heroku-ops<br/>watcher and read-only MCP server"]
   end
 
-  skills -->|"released as com.jamesward:skills"| repos
+  skills -->|"released as com.jamesward:skills, served by skillsjars.com/mcp"| repos
   maint -->|"dependency PRs, merged after CI"| repos
   maint -.->|"Factory improvement PRs"| skills
   maint -.->|"Factory improvement PRs"| factory
@@ -60,7 +60,7 @@ Dashed arrows are proposals that a human reviews. The arrow from heroku-ops to t
 
 **Managed repos.** Every project lives in its own repo and has a `.factory/MAINTENANCE.md` file: a short, identical bootstrap that tells the routine to read the Skills and follow them. The project's own `AGENTS.md` records what is special about it (its test command, its Java version, why a dependency is pinned). [FACTORY.md](FACTORY.md) lists every repo, its schedule and its routine.
 
-**The Skills ([jamesward/skills](https://github.com/jamesward/skills)).** `zen-of-projects` holds the conventions for every project, and `zen-of-maintenance` the maintenance and incident routines' steps and the bootstrap. They are published as `com.jamesward:skills` and each project pins a version, so a change to a Skill reaches the routines only after a release. Changing a Skill changes every project at once, which is why it is released by hand.
+**The Skills ([jamesward/skills](https://github.com/jamesward/skills)).** `zen-of-projects` holds the conventions for every project, and `zen-of-maintenance` the maintenance and incident routines' steps and the bootstrap. They are published as `com.jamesward:skills`, and every repo reads the latest release from SkillsJars' MCP server, so a change to a Skill reaches the routines only after a release ([DESIGN.md](DESIGN.md) 16). Changing a Skill changes every project at once, which is why it is released by hand.
 
 **Maintenance routines.** A routine is a saved Claude Code session that runs on a schedule in a cloud environment with Java 25 (`JDK25`). There is one per repo, named `<repo> maintenance`. Each run follows the Skills: update the dependencies to their latest releases, align the project with the conventions, run the full validation, push a rolling pull request, wait for CI, and merge it when it holds only routine changes. Anything else gets the `needs-human` label and waits.
 
@@ -99,7 +99,7 @@ sequenceDiagram
   S->>R: start, with a fresh clone
   R->>G: read .factory/MAINTENANCE.md
   R->>G: merge the open Factory sync PR once its CI passes
-  R->>K: update and read the Skill pinned by the repo
+  R->>K: read the released Skills from the skills MCP server
   R->>R: update dependencies, align with the Skill, run the full validation
   R->>G: push the rolling PR (claude/maintenance)
   G-->>R: CI result

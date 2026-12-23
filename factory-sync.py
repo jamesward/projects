@@ -13,21 +13,27 @@
 Managed repos are the ones in FACTORY.md's schedule tables. For each, the default branch is
 compared with the canonical factory files:
 
-  .factory/MAINTENANCE.md    (Node, buildpack and GitHub Action repos get the no-Skills-dependency variant; Node repos no MCP files)
-                             the bootstrap in the published zen-of-maintenance Skill (jamesward/skills main);
-                             a no-Skills-dependency variant for NO_SKILLS_DEP; for CUSTOM_MAINTENANCE only
-                             the paragraphs its own file copies from the bootstrap (matched by first line)
+  .factory/MAINTENANCE.md    the bootstrap in the zen-of-maintenance Skill of the latest jamesward/skills release
+                             (tag skills-X.Y.Z); for CUSTOM_MAINTENANCE only the paragraphs its own file copies
+                             from the bootstrap (matched by first line). While the released bootstrap still
+                             extracts com.jamesward:skills (LEGACY_MARKER), NO_SKILLS_DEP and Node, buildpack
+                             and GitHub Action repos get the variant that clones jamesward/skills instead
+  skills MCP server          every repo, sites included: `skills`, https://www.skillsjars.com/mcp with
+                             ?skill=com.jamesward:skills (latest release), plus for Blood repos the blood
+                             SkillsJar at the version of the repo's `toolchain:` pin, if that version is
+                             published (else the published version the URL had; a finding says it's missing)
   sbt repos                  sbta: `sbta`/`sbta.bat` from its latest release, no `sbt`/`sbt.bat`, no
                              sbt-mcp plugin/settings/bridge, the `sbta` MCP server, ./sbta in CI and
                              docs (factory_sbta.py; not for SBT_KEEP_LAUNCHER)
   .mcp.json                  the factory-owned server entry (sbta, or javadocs); others kept
-  .claude/settings.json      that server in enabledMcpjsonServers (+ the Skill fetch permission for
-                             NO_SKILLS_DEP); other settings kept
+  .claude/settings.json      those servers in enabledMcpjsonServers (+ the Skill fetch permission while the
+                             legacy bootstrap is released, for the repos that clone; removed after); other
+                             settings kept
   .kiro/settings/mcp.json    the factory-owned server entry; others kept
   heroku-ops MCP server      in .mcp.json, .kiro/settings/mcp.json and .claude/settings.json of the repos of the
                              watched Heroku apps (FACTORY.md's table); no credentials in the files
   .github/dependabot.yml     must not exist
-  .factory/skills/<skill>/SKILL.md  removed once jamesward/skills main has had that exact version of that Skill (a stale test copy)
+  .factory/skills/<skill>/SKILL.md  removed once a jamesward/skills release has had that exact version of that Skill (a stale test copy)
   line endings               files stored as their .gitattributes say (no diff in a fresh clone)
   labels                     needs-human, incident, ci-red and factory-improvement must exist
   red CI on the default branch  an issue in that repo, labeled ci-red (not needs-human): the repo's
@@ -49,7 +55,8 @@ It never triggers a routine.
 
 A full run (no owner/repo arguments) then checks findings: GitHub settings that differ
 (factory-github-settings.py's check, which includes Dependabot alerts being on), repos the sync
-failed on, and "Factory sync:" PRs open more than 7 days. With --apply it keeps one needs-human issue per finding in
+failed on, "Factory sync:" PRs open more than 7 days, and Blood toolchain pins whose blood SkillsJar isn't
+published. With --apply it keeps one needs-human issue per finding in
 jamesward/projects (opened, updated, and closed once the finding is gone; left open when the run
 couldn't check it); without --apply it prints what it would do.
 
@@ -84,7 +91,7 @@ SBT_KEEP_LAUNCHER = {"jamesward/sbta"}
 BRANCH = "claude/factory-sync"
 CHECK_WAIT_SECONDS = int(os.environ.get("FACTORY_SYNC_CHECK_WAIT", "1200"))
 
-# Site repos with their own MAINTENANCE.md (not the Skill's bootstrap) and no MCP servers.
+# Site repos with their own MAINTENANCE.md (not the Skill's bootstrap); their only MCP server is `skills`.
 CUSTOM_MAINTENANCE = {"jamesward/ai4jvm", "MindviewLLC/podcast"}
 # Repos that deliberately don't depend on com.jamesward:skills (see their AGENTS.md).
 # Libraries released by hand whose dependents adopt changes only from a release: the digest lists
@@ -98,6 +105,18 @@ NO_SKILLS_DEP = {"skillsjars/skillsjars-gradle-plugin", "skillsjars/skillsjars-m
                  "skillsjars/skillsjars-example-spring-ai"}
 
 JAVADOCS = {"type": "http", "url": "https://www.javadocs.dev/mcp"}
+
+# Every repo's agents read the Skills from SkillsJars' MCP server (zen-of-projects "Skills and MCP live in the
+# project"): the latest com.jamesward:skills release, and for Blood repos the blood Skill at the toolchain's version.
+SKILLS_SERVER = "skills"
+SKILLSJARS = "https://www.skillsjars.com"
+JAMESWARD_SKILLS = "com.jamesward:skills"
+BLOOD_SKILL = "com.skillsjars:anomalyco__blood__blood"
+
+# Until the released bootstrap reads the Skills from the `skills` server, it extracts com.jamesward:skills, and the
+# repos without a SkillsJars build get the variant that clones jamesward/skills (no_skills_bootstrap). Remove this
+# transition, NO_SKILLS_DEP and FETCH_CMD once a release has the new bootstrap (TODO.md "Skills over MCP").
+LEGACY_MARKER = "1. Update the Skills dependency, `com.jamesward:skills`"
 # Cloud sessions' proxy refuses start.jamesward.com's redirect to the raw file (HTTP 403), but serves
 # git clones of public repos, so routines read the Skill from a clone of jamesward/skills (same content).
 FETCH_CMD = ("git clone -q --depth 1 https://github.com/jamesward/skills /tmp/jamesward-skills "
@@ -154,15 +173,27 @@ SKILLS_REPO = "https://github.com/jamesward/skills"
 SKILL_PATH = "skills/zen-of-maintenance/SKILL.md"  # the Skill that holds the bootstrap
 
 
+def release_tags():
+    """jamesward/skills' release tags (skills-X.Y.Z, made by maven-release-plugin), oldest first."""
+    out = run("git", "ls-remote", "--tags", "--refs", SKILLS_REPO, "skills-*").stdout
+    tags = [l.split("refs/tags/", 1)[1] for l in out.splitlines() if re.search(r"refs/tags/skills-\d+(\.\d+)*$", l)]
+    return sorted(tags, key=lambda t: [int(x) for x in t[len("skills-"):].split(".")])
+
+
 def skill_text():
-    """The published zen-of-maintenance Skill, which holds the bootstrap (FACTORY_SKILL_FILE overrides it,
-    for testing an unreleased Skill locally), from a shallow clone of jamesward/skills main."""
+    """The released zen-of-maintenance Skill, which holds the bootstrap (FACTORY_SKILL_FILE overrides it,
+    for testing an unreleased Skill locally), from a shallow clone of the newest jamesward/skills release tag.
+    Routines read the released Skills (the `skills` server serves the latest release), so the bootstrap is the
+    released one too: a change merged to jamesward/skills main reaches the repos only once it's released."""
     if os.environ.get("FACTORY_SKILL_FILE"):
         return Path(os.environ["FACTORY_SKILL_FILE"]).read_text()
+    tags = release_tags()
+    if not tags:
+        sys.exit(f"no skills-X.Y.Z release tag on {SKILLS_REPO}")
     with tempfile.TemporaryDirectory() as t:
-        run("git", "clone", "-q", "--depth", "1", SKILLS_REPO, t)
+        run("git", "clone", "-q", "--depth", "1", "--branch", tags[-1], SKILLS_REPO, t)
         if not (Path(t) / SKILL_PATH).exists():
-            sys.exit(f"{SKILL_PATH} isn't on {SKILLS_REPO} main")
+            sys.exit(f"{SKILL_PATH} isn't in {SKILLS_REPO} {tags[-1]}")
         return (Path(t) / SKILL_PATH).read_text()
 
 
@@ -171,17 +202,19 @@ _skill_blobs = None
 
 
 def published_skill_blobs():
-    """{skill name: git blob ids of every version of skills/<skill>/SKILL.md that jamesward/skills main has had}."""
+    """{skill name: git blob ids of every version of skills/<skill>/SKILL.md that a jamesward/skills release has had}.
+    A test copy still differs from every release until its change is released, so it stays until then."""
     global _skill_blobs
     if _skill_blobs is None:
         _skill_blobs = {}
         with tempfile.TemporaryDirectory() as t:
             run("git", "clone", "-q", "--bare", SKILLS_REPO, t)
-            out = run("git", "rev-list", "--objects", "HEAD", "--", "skills", cwd=t).stdout
-            for l in out.splitlines():
-                m = re.fullmatch(r"(\S+) skills/([^/]+)/SKILL\.md", l)
-                if m:
-                    _skill_blobs.setdefault(m.group(2), set()).add(m.group(1))
+            for tag in release_tags():
+                out = run("git", "ls-tree", "-r", tag, "--", "skills", cwd=t).stdout
+                for l in out.splitlines():
+                    m = re.fullmatch(r"\S+ blob (\S+)\tskills/([^/]+)/SKILL\.md", l)
+                    if m:
+                        _skill_blobs.setdefault(m.group(2), set()).add(m.group(1))
     return _skill_blobs
 
 
@@ -273,29 +306,97 @@ def ops_mcp():
 OPS_SERVER = "heroku-ops"
 
 
+def ensure_mcp_server(d, name, entry, changes, what):
+    """The server `name` in both MCP configs and approved in .claude/settings.json; other servers and settings kept."""
+    for rel in (".mcp.json", ".kiro/settings/mcp.json"):
+        j = put_server(d / rel, name, entry, changes)
+        if j is not None:
+            (d / rel).parent.mkdir(parents=True, exist_ok=True)
+            (d / rel).write_text(json.dumps(j, indent=2) + "\n")
+            changes.append(f"{rel}: {what}")
+    st = load_json(d / ".claude/settings.json")
+    if st is None:
+        changes.append(".claude/settings.json: not valid JSON, left alone")
+    elif name not in st.setdefault("enabledMcpjsonServers", []):
+        st["enabledMcpjsonServers"].append(name)
+        (d / ".claude").mkdir(exist_ok=True)
+        (d / ".claude/settings.json").write_text(json.dumps(st, indent=2) + "\n")
+        changes.append(f".claude/settings.json: approve {name}")
+
+
 def ensure_ops_mcp(d, url, changes):
     """The heroku-ops server in the MCP configs and approved in .claude/settings.json. No credentials in the files: a
     cloud session gets the bearer token from a network secret on its environment, and a local session adds its own with
     `claude mcp add --scope local` (FACTORY.md "heroku-ops MCP server")."""
-    entry = {"type": "http", "url": url}
-    for rel in (".mcp.json", ".kiro/settings/mcp.json"):
-        j = put_server(d / rel, OPS_SERVER, entry, changes)
-        if j is not None:
-            (d / rel).parent.mkdir(parents=True, exist_ok=True)
-            (d / rel).write_text(json.dumps(j, indent=2) + "\n")
-            changes.append(f"{rel}: heroku-ops MCP server")
-    st = load_json(d / ".claude/settings.json")
-    if st is None:
-        changes.append(".claude/settings.json: not valid JSON, left alone")
-    elif OPS_SERVER not in st.setdefault("enabledMcpjsonServers", []):
-        st["enabledMcpjsonServers"].append(OPS_SERVER)
-        (d / ".claude").mkdir(exist_ok=True)
-        (d / ".claude/settings.json").write_text(json.dumps(st, indent=2) + "\n")
-        changes.append(".claude/settings.json: approve heroku-ops")
+    ensure_mcp_server(d, OPS_SERVER, {"type": "http", "url": url}, changes, "heroku-ops MCP server")
+
+
+def toolchain_pin(d):
+    """The `toolchain: "X.Y.Z"` pin of a Blood repo: the root workspace.blood, else package.blood (the file Blood and its
+    setup-blood action read). Manifests are flat records, so the first match outside `//` comments is it, as in
+    buildpack-blood's blood_manifest_pin."""
+    for f in ("workspace.blood", "package.blood"):
+        if (d / f).exists():
+            for line in (d / f).read_text().splitlines():
+                m = re.search(r'(?:^|[^A-Za-z0-9_])toolchain\s*:\s*"([^"]*)"', line.split("//", 1)[0])
+                if m:
+                    return m.group(1)
+            return None
+    return None
+
+
+_blood_versions = []  # [versions] once looked up; [None] if the lookup failed
+
+
+def blood_skill_versions():
+    """The published versions of the blood SkillsJar, or None if SkillsJars couldn't be asked."""
+    if not _blood_versions:
+        try:
+            out = run("curl", "-fsS", "--retry", "3", "-H", "Accept: application/json",
+                      f"{SKILLSJARS}/?q={BLOOD_SKILL.split(':')[1]}").stdout
+            jars = json.loads(out).get("skillsJars", [])
+            _blood_versions.append({v for j in jars if f"{j['groupId']}:{j['artifactId']}" == BLOOD_SKILL
+                                    for v in j.get("versions", [])})
+        except (RuntimeError, ValueError, KeyError):
+            _blood_versions.append(None)
+    return _blood_versions[0]
+
+
+# Blood repos whose toolchain pin has no published blood SkillsJar: {repo: version}, for the findings.
+BLOOD_SKILL_MISSING = {}
+
+
+def skills_url(repo, d, kind):
+    """The `skills` server's URL for this repo (zen-of-projects "Skills and MCP live in the project", "Blood Projects").
+    A `skill` parameter that names an unpublished version makes the server answer every request with HTTP 400, so a
+    Blood pin is used only once its SkillsJar is published; until then the URL keeps the published version it had."""
+    params = [JAMESWARD_SKILLS]
+    if kind == "blood":
+        pin, published = toolchain_pin(d), blood_skill_versions()
+        current = None
+        j = load_json(d / ".mcp.json") or {}
+        m = re.search(r"[?&]skill=" + re.escape(BLOOD_SKILL) + r"(?::([^&]+))?(?:&|$)",
+                      j.get("mcpServers", {}).get(SKILLS_SERVER, {}).get("url", ""))
+        if m:
+            current = m.group(1) or ""
+        if published is None:  # SkillsJars didn't answer: leave the Blood part as it is
+            if current is not None:
+                params.append(BLOOD_SKILL + (f":{current}" if current else ""))
+        elif pin and pin in published:
+            params.append(f"{BLOOD_SKILL}:{pin}")
+        else:
+            BLOOD_SKILL_MISSING[repo] = pin or "(no toolchain pin)"
+            if current and current in published:
+                params.append(f"{BLOOD_SKILL}:{current}")
+            elif published:
+                params.append(BLOOD_SKILL)  # the latest published version
+    return f"{SKILLSJARS}/mcp?" + "&".join(f"skill={p}" for p in params)
 
 
 def desired(repo, d, boot):
     kind, changes = desired_files(repo, d, boot)
+    ensure_mcp_server(Path(d), SKILLS_SERVER, {"type": "http", "url": skills_url(repo, Path(d), kind)}, changes,
+                      "skills MCP server (SkillsJars)")
     url, watched = ops_mcp()
     if url and repo in watched and kind != "site" and repo not in CUSTOM_MAINTENANCE:
         ensure_ops_mcp(Path(d), url, changes)
@@ -308,10 +409,11 @@ def desired_files(repo, d, boot):
     changes = []
     kind = "sbt" if (d / "build.sbt").exists() else (
         "jvm" if any((d / f).exists() for f in ("pom.xml", "build.gradle.kts", "build.gradle")) else (
+        "blood" if any((d / f).exists() for f in ("package.blood", "workspace.blood")) else (
         "node" if (d / "package.json").exists() else (
         "buildpack" if (d / "bin/compile").exists() and (d / "bin/detect").exists() else (
         # A GitHub Action repo (better-cache-action): no build of its own, sbt and Maven test fixtures.
-        "action" if any((d / f).exists() for f in ("action.yml", "action.yaml")) else "site"))))
+        "action" if any((d / f).exists() for f in ("action.yml", "action.yaml")) else "site")))))
 
     def write(rel, text, why):
         p = d / rel
@@ -357,7 +459,9 @@ def desired_files(repo, d, boot):
     if repo in CUSTOM_MAINTENANCE or kind == "site":
         return kind, changes
 
-    no_skills = repo in NO_SKILLS_DEP or kind in ("node", "buildpack", "action")  # no SkillsJars for npm, bash or an action
+    legacy = LEGACY_MARKER in boot
+    # The legacy bootstrap extracts com.jamesward:skills, which only JVM builds can; the others clone the Skills.
+    no_skills = legacy and (repo in NO_SKILLS_DEP or kind in ("node", "buildpack", "action", "blood"))
     text = no_skills_bootstrap(boot) if no_skills else boot
     write(".factory/MAINTENANCE.md", text, ".factory/MAINTENANCE.md: current bootstrap from the zen-of-maintenance Skill")
     if (d / ".factory/DAILY.md").exists():
@@ -371,7 +475,7 @@ def desired_files(repo, d, boot):
                    ".mcp.json: javadocs MCP server")
         write_json(".kiro/settings/mcp.json", put_server(d / ".kiro/settings/mcp.json", "javadocs", JAVADOCS, changes),
                    ".kiro/settings/mcp.json: javadocs MCP server")
-    if kind in ("node", "buildpack", "action"):
+    if kind in ("node", "buildpack", "action", "blood"):
         # Only the Skill fetch (and, for buildpacks and actions, javadocs) needs approving.
         st = load_json(d / ".claude/settings.json")
         if st is None:
@@ -379,15 +483,24 @@ def desired_files(repo, d, boot):
             return kind, changes
         before = json.dumps(st, sort_keys=True)
         allow = st.setdefault("permissions", {}).setdefault("allow", [])
-        if f"Bash({FETCH_CMD})" not in allow:
-            allow.append(f"Bash({FETCH_CMD})")
+        fetch = [f"Bash({c})" for c in [FETCH_CMD] + OLD_FETCH_CMDS]
+        allow[:] = [a for a in allow if a not in fetch[1:]]
+        if legacy and fetch[0] not in allow:
+            allow.append(fetch[0])
+        if not legacy and fetch[0] in allow:
+            allow.remove(fetch[0])
+        if not allow:
+            del st["permissions"]["allow"]
+            if not st["permissions"]:
+                del st["permissions"]
         if kind in ("buildpack", "action"):
             en = st.setdefault("enabledMcpjsonServers", [])
             if "javadocs" not in en:
                 en.append("javadocs")
         if json.dumps(st, sort_keys=True) != before:
-            write_json(".claude/settings.json", st, ".claude/settings.json: approve the Skill fetch"
-                       + (" and javadocs" if kind in ("buildpack", "action") else ""))
+            write_json(".claude/settings.json", st, ".claude/settings.json: "
+                       + ("approve the Skill fetch" if legacy else "remove the Skill fetch (the skills server replaced it)")
+                       + (" and approve javadocs" if kind in ("buildpack", "action") else ""))
         return kind, changes
 
     if kind == "sbt":
@@ -413,13 +526,21 @@ def desired_files(repo, d, boot):
         en = st.setdefault("enabledMcpjsonServers", [])
         if server not in en:
             en.append(server)
-        if repo in NO_SKILLS_DEP:
-            allow = st.setdefault("permissions", {}).setdefault("allow", [])
-            allow[:] = [a for a in allow if a not in [f"Bash({c})" for c in OLD_FETCH_CMDS]]
-            if f"Bash({FETCH_CMD})" not in allow:
-                allow.append(f"Bash({FETCH_CMD})")
+        fetch = [f"Bash({c})" for c in [FETCH_CMD] + OLD_FETCH_CMDS]
+        allow = st.get("permissions", {}).get("allow", [])
+        allow[:] = [a for a in allow if a not in fetch[1:] and (a != fetch[0] or (legacy and repo in NO_SKILLS_DEP))]
+        if legacy and repo in NO_SKILLS_DEP and fetch[0] not in allow:
+            st.setdefault("permissions", {})["allow"] = allow + [fetch[0]]
+        if "permissions" in st and st["permissions"].get("allow") == []:
+            del st["permissions"]["allow"]
+            if not st["permissions"]:
+                del st["permissions"]
         if json.dumps(st, sort_keys=True) != before:
-            write_json(".claude/settings.json", st, f".claude/settings.json: approve {server}" + (" and the Skill fetch" if repo in NO_SKILLS_DEP else ""))
+            had, has = (fetch[0] in json.loads(before).get("permissions", {}).get("allow", []),
+                        fetch[0] in st.get("permissions", {}).get("allow", []))
+            what = [f"approve {server}"] if server not in json.loads(before).get("enabledMcpjsonServers", []) else []
+            what += ["approve the Skill fetch"] if has and not had else ["remove the Skill fetch"] if had and not has else []
+            write_json(".claude/settings.json", st, ".claude/settings.json: " + ("; ".join(what) or "settings"))
     return kind, changes
 
 
@@ -759,6 +880,16 @@ def findings(repos, failures, sync_prs):
             "Each repo's maintenance run should merge its open `Factory sync:` PR once CI passes "
             "(`.factory/MAINTENANCE.md`), but these are still open:\n\n" + "\n".join(stale) +
             "\n\nOpen the repo's latest maintenance PR for the link to its run, or merge the sync PR by hand.")
+    if blood_skill_versions() is not None:
+        checked.add("blood-skill")
+    if BLOOD_SKILL_MISSING:
+        found["blood-skill"] = (
+            "Factory: a Blood toolchain pin has no published blood SkillsJar",
+            "These Blood repos pin a toolchain whose `" + BLOOD_SKILL + "` SkillsJar isn't on SkillsJars, so their "
+            "`skills` MCP URL stays on the newest published version (a URL naming an unpublished one would make the "
+            "server refuse every request):\n\n" + "\n".join(f"- {r}: `{v}`" for r, v in sorted(BLOOD_SKILL_MISSING.items())) +
+            "\n\nDeploy `anomalyco/blood` at the tag `v<version>` on " + SKILLSJARS + " (the deploy form's tag "
+            "field); the next sync then moves the URL to it (zen-of-projects \"Blood Projects\").")
     f, complete = settings_finding()
     add(f, complete, "settings")
     checked.update(f"ci-red:{repo}" for repo in repos)  # moved to the repos themselves (sync_ci_issues)
