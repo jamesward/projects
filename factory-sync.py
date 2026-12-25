@@ -9,6 +9,8 @@
     ./factory-sync.py owner/repo ...   # limit to these repos
     ./factory-sync.py --digest         # only list open items that need the owner (see below); Mondays also last week's numbers
     ./factory-sync.py --digest --weekly  # the last week's numbers any day
+    ./factory-sync.py --deploy-blood-skill  # report whether the newest Blood release has its blood SkillsJar
+    ./factory-sync.py --deploy-blood-skill --apply  # and publish it if not (permanent, on Maven Central)
 
 Managed repos are the ones in FACTORY.md's schedule tables. For each, the default branch is
 compared with the canonical factory files:
@@ -55,8 +57,8 @@ It never triggers a routine.
 
 A full run (no owner/repo arguments) then checks findings: GitHub settings that differ
 (factory-github-settings.py's check, which includes Dependabot alerts being on), repos the sync
-failed on, "Factory sync:" PRs open more than 7 days, and Blood toolchain pins whose blood SkillsJar isn't
-published. With --apply it keeps one needs-human issue per finding in
+failed on, "Factory sync:" PRs open more than 7 days, and a blood SkillsJar that isn't published for the
+newest Blood release or for a repo's toolchain pin. With --apply it keeps one needs-human issue per finding in
 jamesward/projects (opened, updated, and closed once the finding is gone; left open when the run
 couldn't check it); without --apply it prints what it would do.
 
@@ -69,6 +71,7 @@ search API), which works for the repos attached to a cloud session. Uses only gi
 """
 import concurrent.futures
 import datetime as dt
+import html
 import json
 import os
 import re
@@ -112,6 +115,9 @@ SKILLS_SERVER = "skills"
 SKILLSJARS = "https://www.skillsjars.com"
 JAMESWARD_SKILLS = "com.jamesward:skills"
 BLOOD_SKILL = "com.skillsjars:anomalyco__blood__blood"
+BLOOD_ORG, BLOOD_REPO = "anomalyco", "blood"
+BLOOD_DEPLOY_WAIT_SECONDS = 16 * 60  # SkillsJars gives up on a deploy after 15 minutes
+BLOOD_DEPLOY_POLL_SECONDS = 15
 
 # Until the released bootstrap reads the Skills from the `skills` server, it extracts com.jamesward:skills, and the
 # repos without a SkillsJars build get the variant that clones jamesward/skills (no_skills_bootstrap). Remove this
@@ -373,6 +379,68 @@ def blood_skill_versions():
 
 # Blood repos whose toolchain pin has no published blood SkillsJar: {repo: version}, for the findings.
 BLOOD_SKILL_MISSING = {}
+
+
+def newest_blood_release():
+    """The newest Blood release (X.Y.Z, from the vX.Y.Z tags), or None if the tags couldn't be read."""
+    r = run("git", "ls-remote", "--tags", "--refs", f"https://github.com/{BLOOD_ORG}/{BLOOD_REPO}", "v*", check=False)
+    versions = re.findall(r"refs/tags/v(\d+\.\d+\.\d+)$", r.stdout, re.M) if r.returncode == 0 else []
+    return max(versions, key=lambda v: tuple(map(int, v.split("."))), default=None)
+
+
+def deploy_page_state(page, version):
+    """(state, text) of a SkillsJars deploy page: "published", "running", "unknown" (SkillsJars has no such job, for
+    example after a restart) or "failed". The site has no JSON for this, so it goes by the page's text; text it
+    doesn't know counts as failed, never as published."""
+    text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
+    if re.search(re.escape(f"{BLOOD_SKILL}:{version}") + r"(?![\w.-])", text):  # published now, or "Already published"
+        return "published", text
+    if "Deploy job not found" in text:
+        return "unknown", text
+    if re.search(r"Deploy failed|No skills could be published|Security blocked|Skipped:", text):
+        return "failed", text
+    if re.search(r"in progress|Deploying", text, re.I):
+        return "running", text
+    return "failed", text
+
+
+def blood_deploy_state(version):
+    """deploy_page_state of the deploy of this version, which SkillsJars remembers for a day."""
+    r = run("curl", "-fsS", "--retry", "3", "-m", "60", f"{SKILLSJARS}/deploy/{BLOOD_ORG}/{BLOOD_REPO}/{version}", check=False)
+    return deploy_page_state(r.stdout, version) if r.returncode == 0 else ("unknown", r.stderr.strip())
+
+
+def deploy_blood_skill(apply):
+    """Publish the blood SkillsJar of the newest Blood release if it's missing, so the Blood repos' maintenance runs can
+    move to that release. Only that one tag of that one repo, and SkillsJars scans it before publishing. Returns whether
+    all is well; a failure also stays visible as the `blood-skill` finding of the next full run."""
+    version, published = newest_blood_release(), blood_skill_versions()
+    if version is None or published is None:
+        print(f"!! blood Skill: couldn't read {'the Blood tags' if version is None else 'the published versions'}")
+        return False
+    if version in published:
+        print(f"=  blood Skill: {version}, the newest Blood release, is published")
+        return True
+    if not apply:
+        print(f"~  blood Skill: would publish {BLOOD_SKILL}:{version} from tag v{version}")
+        return True
+    state, text = blood_deploy_state(version)
+    if state not in ("published", "running"):  # else an earlier deploy is running, or not in the search yet
+        r = run("curl", "-fsSL", "-m", "600", "--data-urlencode", f"org={BLOOD_ORG}", "--data-urlencode",
+                f"repo={BLOOD_REPO}", "--data-urlencode", f"tag=v{version}", f"{SKILLSJARS}/deploy", check=False)
+        if r.returncode != 0:
+            print(f"!! blood Skill: the deploy of {version} was refused: {r.stderr.strip()}")
+            return False
+        state, text = deploy_page_state(r.stdout, version)
+    deadline = time.time() + BLOOD_DEPLOY_WAIT_SECONDS
+    while state == "running" and time.time() < deadline:
+        time.sleep(BLOOD_DEPLOY_POLL_SECONDS)
+        state, text = blood_deploy_state(version)
+    if state == "published":
+        print(f"+  blood Skill: published {BLOOD_SKILL}:{version} (Maven Central can take a while to list it)")
+        return True
+    print(f"!! blood Skill: the deploy of {version} ended as {state}: {text[:1000]}")
+    return False
 
 
 def skills_url(repo, d, kind):
@@ -889,9 +957,20 @@ def findings(repos, failures, sync_prs):
             "Each repo's maintenance run should merge its open `Factory sync:` PR once CI passes "
             "(`.factory/MAINTENANCE.md`), but these are still open:\n\n" + "\n".join(stale) +
             "\n\nOpen the repo's latest maintenance PR for the link to its run, or merge the sync PR by hand.")
-    if blood_skill_versions() is not None:
+    newest, published = newest_blood_release(), blood_skill_versions()
+    unpublished = bool(newest and published is not None and newest not in published)
+    # A deploy that is running or done, but that the search doesn't list yet, isn't a finding (nor its absence).
+    deploying = unpublished and blood_deploy_state(newest)[0] in ("published", "running")
+    if newest and published is not None and not deploying:
         checked.add("blood-skill")
-    if BLOOD_SKILL_MISSING:
+    if unpublished and not deploying:
+        found["blood-skill"] = (
+            f"Factory: Blood {newest} has no published blood SkillsJar",
+            f"`{BLOOD_SKILL}:{newest}` isn't on SkillsJars, so the Blood repos can't move to Blood {newest} "
+            "(zen-of-projects \"Blood Projects\"). The daily factory sync publishes it with "
+            "`./factory-sync.py --deploy-blood-skill --apply`; that didn't run or failed, and the run's reply says why.\n\n"
+            f"Run the command locally, or deploy `{BLOOD_ORG}/{BLOOD_REPO}` at the tag `v{newest}` on {SKILLSJARS}.")
+    elif BLOOD_SKILL_MISSING and not deploying:
         found["blood-skill"] = (
             "Factory: a Blood toolchain pin has no published blood SkillsJar",
             "These Blood repos pin a toolchain whose `" + BLOOD_SKILL + "` SkillsJar isn't on SkillsJars, so their "
@@ -1047,6 +1126,8 @@ def main():
     if "--digest" in sys.argv:
         digest_and_weekly(repos)
         return
+    if "--deploy-blood-skill" in sys.argv:
+        sys.exit(0 if deploy_blood_skill(apply) else 1)
     if args:
         unknown = set(args) - set(repos)
         if unknown:

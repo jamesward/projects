@@ -6,7 +6,7 @@ Every repo reads the released Skills from SkillsJars' MCP server, `skills`; rele
 
 1. Each repo's next runs remove the SkillsJars build plugin, the `com.jamesward:skills` dependency and `.kiro/skills/` (zen-of-projects "Skills and MCP live in the project"). Check a few PRs.
 2. Remove the transition from `factory-sync.py` once every repo has the new bootstrap: `LEGACY_MARKER`, `NO_SKILLS_DEP`, `FETCH_CMD`, `OLD_FETCH_CMDS`, `no_skills_bootstrap` and the Skill-fetch permission code (keep removing a leftover permission).
-3. Later, the owner's decision: let the sync deploy a missing Blood tag to SkillsJars itself (`POST /deploy` with `tag`) instead of filing the `blood-skill` finding. It publishes a permanent artifact to Maven Central.
+3. Update the `factory sync` routine's saved prompt and `auto_mode_allow` for the blood SkillsJar deploy (FACTORY.md "Factory sync", step 2), then check in a run's transcript that it publishes the newest Blood release.
 
 ## heroku-ops: watching and fixing production apps
 
