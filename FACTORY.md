@@ -354,6 +354,19 @@ The apps heroku-ops watches. This table is the source of truth: [`factory-heroku
 | mcp-jamesward | jamesward/mcp | https://mcp.jamesward.com | /health |
 | ghskills | jamesward/ghskills | https://ghskills.jamesward.dev | /health |
 | rss2mcp | jamesward/rss2mcp | https://rss2mcp.jamesward.dev | /health |
+| cimdapp | jamesward/cimdnow | https://www.cimd.now | / |
+| jev-llm-c4 | jamesward/jev-llm-c4 | https://jev-llm-c4.jamesward.dev | / |
+| login-jamesward-dev | jamesward/login-jamesward-dev | https://login.jamesward.dev | / |
+| mcp-apps-demo | jamesward/mcp-apps-demo | https://mcp-demo.jamesward.com | / |
+| mcp-sample | jamesward/hello-spring-mcp-server | https://mcp-test.jamesward.com | / |
+| mytoolbook-api | EffectOrientedProgramming/toolbook | https://api.mytoolbook.ai | / |
+| mytoolbook-login | EffectOrientedProgramming/toolbook | https://login.mytoolbook.ai | / |
+| mytoolbook-mcp | EffectOrientedProgramming/toolbook | https://mcp.mytoolbook.ai | / |
+| mytoolbook-www | EffectOrientedProgramming/toolbook | https://www.mytoolbook.ai | / |
+| semver-as-a-service | jamesward/semver-as-a-service | https://semver.webjars.org | / |
+| skillsjars | skillsjars/skillsjars | https://www.skillsjars.com | / |
+| webjars | webjars/webjars | https://www.webjars.org | / |
+| webjars-file-service | webjars/webjars-file-service | https://webjars-file-service.herokuapp.com | / |
 
 ### Production infrastructure (Heroku)
 
