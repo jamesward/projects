@@ -9,8 +9,6 @@
     ./factory-sync.py owner/repo ...   # limit to these repos
     ./factory-sync.py --digest         # only list open items that need the owner (see below); Mondays also last week's numbers
     ./factory-sync.py --digest --weekly  # the last week's numbers any day
-    ./factory-sync.py --deploy-blood-skill  # report whether the newest Blood release has its blood SkillsJar
-    ./factory-sync.py --deploy-blood-skill --apply  # and publish it if not (permanent, on Maven Central)
 
 Managed repos are the ones in FACTORY.md's schedule tables. For each, the default branch is
 compared with the canonical factory files:
@@ -21,9 +19,8 @@ compared with the canonical factory files:
                              extracts com.jamesward:skills (LEGACY_MARKER), NO_SKILLS_DEP and Node, buildpack
                              and GitHub Action repos get the variant that clones jamesward/skills instead
   skills MCP server          every repo, sites included: `skills`, https://mcp.jamesward.com/ (jamesward/skills main)
-  blood-skill MCP server     Blood repos: SkillsJars' MCP server with the blood SkillsJar at the version of the
-                             repo's `toolchain:` pin, if that version is published (else the published version
-                             the URL had; a finding says it's missing)
+  blood-skill MCP server     Blood repos: https://ghskills.jamesward.dev/anomalyco/blood/vX.Y.Z, Blood's own Skill at the
+                             release the repo's `toolchain:` pins
   sbt repos                  sbta: `sbta`/`sbta.bat` from its latest release, no `sbt`/`sbt.bat`, no
                              sbt-mcp plugin/settings/bridge, the `sbta` MCP server, ./sbta in CI and
                              docs (factory_sbta.py; not for SBT_KEEP_LAUNCHER)
@@ -60,8 +57,8 @@ It never triggers a routine.
 
 A full run (no owner/repo arguments) then checks findings: GitHub settings that differ
 (factory-github-settings.py's check, which includes Dependabot alerts being on), repos the sync
-failed on, "Factory sync:" PRs open more than 7 days, a skills server that isn't on main, and a blood SkillsJar that isn't published for the
-newest Blood release or for a repo's toolchain pin. With --apply it keeps one needs-human issue per finding in
+failed on, "Factory sync:" PRs open more than 7 days, a skills server that isn't on main, and a Blood repo
+whose toolchain pin isn't a Blood release. With --apply it keeps one needs-human issue per finding in
 jamesward/projects (opened, updated, and closed once the finding is gone; left open when the run
 couldn't check it); without --apply it prints what it would do.
 
@@ -74,7 +71,6 @@ search API), which works for the repos attached to a cloud session. Uses only gi
 """
 import concurrent.futures
 import datetime as dt
-import html
 import json
 import os
 import re
@@ -113,15 +109,12 @@ NO_SKILLS_DEP = {"skillsjars/skillsjars-gradle-plugin", "skillsjars/skillsjars-m
 JAVADOCS = {"type": "http", "url": "https://www.javadocs.dev/mcp"}
 
 # Every repo's agents read the Skills from jamesward/mcp, which serves jamesward/skills main (zen-of-projects "Skills
-# and MCP live in the project"). Blood repos also read the blood Skill, at the toolchain's version, from SkillsJars.
+# and MCP live in the project"). Blood repos also read the blood Skill, at the toolchain's version, from jamesward/ghskills.
 SKILLS_SERVER = "skills"
 SKILLS_URL = "https://mcp.jamesward.com"
 BLOOD_SERVER = "blood-skill"
-SKILLSJARS = "https://www.skillsjars.com"
-BLOOD_SKILL = "com.skillsjars:anomalyco__blood__blood"
-BLOOD_ORG, BLOOD_REPO = "anomalyco", "blood"
-BLOOD_DEPLOY_WAIT_SECONDS = 16 * 60  # SkillsJars gives up on a deploy after 15 minutes
-BLOOD_DEPLOY_POLL_SECONDS = 15
+GHSKILLS = "https://ghskills.jamesward.dev"  # serves the skills/ of any public GitHub repo, at /owner/repo/tag
+BLOOD_REPO = "anomalyco/blood"
 SKILLS_POLL_GRACE = 150  # the skills server polls every minute
 
 # Until the released bootstrap reads the Skills from the `skills` server, it extracts com.jamesward:skills, and the
@@ -363,106 +356,28 @@ def toolchain_pin(d):
 _blood_versions = []  # [versions] once looked up; [None] if the lookup failed
 
 
-def blood_skill_versions():
-    """The published versions of the blood SkillsJar, or None if SkillsJars couldn't be asked."""
+def blood_versions():
+    """The Blood releases (X.Y.Z, from the vX.Y.Z tags), or None if the tags couldn't be read."""
     if not _blood_versions:
-        try:
-            # `q` matches a SkillsJar's name and description, not its artifactId; the coordinates are checked below.
-            out = run("curl", "-fsS", "--retry", "3", "-H", "Accept: application/json", f"{SKILLSJARS}/?q=blood").stdout
-            jars = json.loads(out).get("skillsJars", [])
-            _blood_versions.append({v for j in jars if f"{j['groupId']}:{j['artifactId']}" == BLOOD_SKILL
-                                    for v in j.get("versions", [])})
-        except (RuntimeError, ValueError, KeyError):
-            _blood_versions.append(None)
+        r = run("git", "ls-remote", "--tags", "--refs", f"https://github.com/{BLOOD_REPO}", "v*", check=False)
+        _blood_versions.append(set(re.findall(r"refs/tags/v(\d+\.\d+\.\d+)$", r.stdout, re.M)) or None)
     return _blood_versions[0]
 
 
-# Blood repos whose toolchain pin has no published blood SkillsJar: {repo: version}, for the findings.
-BLOOD_SKILL_MISSING = {}
-
-
-def newest_blood_release():
-    """The newest Blood release (X.Y.Z, from the vX.Y.Z tags), or None if the tags couldn't be read."""
-    r = run("git", "ls-remote", "--tags", "--refs", f"https://github.com/{BLOOD_ORG}/{BLOOD_REPO}", "v*", check=False)
-    versions = re.findall(r"refs/tags/v(\d+\.\d+\.\d+)$", r.stdout, re.M) if r.returncode == 0 else []
-    return max(versions, key=lambda v: tuple(map(int, v.split("."))), default=None)
-
-
-def deploy_page_state(page, version):
-    """(state, text) of a SkillsJars deploy page: "published", "running", "unknown" (SkillsJars has no such job, for
-    example after a restart) or "failed". The site has no JSON for this, so it goes by the page's text; text it
-    doesn't know counts as failed, never as published."""
-    text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
-    if re.search(re.escape(f"{BLOOD_SKILL}:{version}") + r"(?![\w.-])", text):  # published now, or "Already published"
-        return "published", text
-    if "Deploy job not found" in text:
-        return "unknown", text
-    if re.search(r"Deploy failed|No skills could be published|Security blocked|Skipped:", text):
-        return "failed", text
-    if re.search(r"in progress|Deploying", text, re.I):
-        return "running", text
-    return "failed", text
-
-
-def blood_deploy_state(version):
-    """deploy_page_state of the deploy of this version, which SkillsJars remembers for a day."""
-    r = run("curl", "-fsS", "--retry", "3", "-m", "60", f"{SKILLSJARS}/deploy/{BLOOD_ORG}/{BLOOD_REPO}/{version}", check=False)
-    return deploy_page_state(r.stdout, version) if r.returncode == 0 else ("unknown", r.stderr.strip())
-
-
-def deploy_blood_skill(apply):
-    """Publish the blood SkillsJar of the newest Blood release if it's missing, so the Blood repos' maintenance runs can
-    move to that release. Only that one tag of that one repo, and SkillsJars scans it before publishing. Returns whether
-    all is well; a failure also stays visible as the `blood-skill` finding of the next full run."""
-    version, published = newest_blood_release(), blood_skill_versions()
-    if version is None or published is None:
-        print(f"!! blood Skill: couldn't read {'the Blood tags' if version is None else 'the published versions'}")
-        return False
-    if version in published:
-        print(f"=  blood Skill: {version}, the newest Blood release, is published")
-        return True
-    if not apply:
-        print(f"~  blood Skill: would publish {BLOOD_SKILL}:{version} from tag v{version}")
-        return True
-    state, text = blood_deploy_state(version)
-    if state not in ("published", "running"):  # else an earlier deploy is running, or not in the search yet
-        r = run("curl", "-fsSL", "-m", "600", "--data-urlencode", f"org={BLOOD_ORG}", "--data-urlencode",
-                f"repo={BLOOD_REPO}", "--data-urlencode", f"tag=v{version}", f"{SKILLSJARS}/deploy", check=False)
-        if r.returncode != 0:
-            print(f"!! blood Skill: the deploy of {version} was refused: {r.stderr.strip()}")
-            return False
-        state, text = deploy_page_state(r.stdout, version)
-    deadline = time.time() + BLOOD_DEPLOY_WAIT_SECONDS
-    while state == "running" and time.time() < deadline:
-        time.sleep(BLOOD_DEPLOY_POLL_SECONDS)
-        state, text = blood_deploy_state(version)
-    if state == "published":
-        print(f"+  blood Skill: published {BLOOD_SKILL}:{version} (Maven Central can take a while to list it)")
-        return True
-    print(f"!! blood Skill: the deploy of {version} ended as {state}: {text[:1000]}")
-    return False
+# Blood repos whose toolchain pin isn't a Blood release: {repo: pin}, for the findings.
+BLOOD_PIN_UNKNOWN = {}
 
 
 def blood_skill_url(repo, d):
-    """The `blood-skill` server's URL for this Blood repo (zen-of-projects "Blood Projects"), or None to leave it alone.
-    A `skill` parameter that names an unpublished version makes the server answer every request with HTTP 400, so the
-    pin is used only once its SkillsJar is published; until then the URL keeps the published version it had."""
-    pin, published = toolchain_pin(d), blood_skill_versions()
-    if published is None:  # SkillsJars didn't answer
+    """The `blood-skill` server's URL for this Blood repo (zen-of-projects "Blood Projects"), or None to leave it alone:
+    the server answers 404 for a tag that doesn't exist, so only a pin that is a release goes into the URL."""
+    pin, versions = toolchain_pin(d), blood_versions()
+    if versions is None:  # GitHub didn't answer
         return None
-    servers = (load_json(d / ".mcp.json") or {}).get("mcpServers", {})
-    current = None
-    for name in (BLOOD_SERVER, SKILLS_SERVER):  # until 2026-12 it was a parameter of the `skills` server
-        m = re.search(r"[?&]skill=" + re.escape(BLOOD_SKILL) + r":([^&]+)", servers.get(name, {}).get("url", ""))
-        current = current or (m and m.group(1))
-    if pin and pin in published:
-        version = f":{pin}"
-    else:
-        BLOOD_SKILL_MISSING[repo] = pin or "(no toolchain pin)"
-        if not published:
-            return None
-        version = f":{current}" if current in published else ""  # else the latest published version
-    return f"{SKILLSJARS}/mcp?skill={BLOOD_SKILL}{version}"
+    if pin not in versions:
+        BLOOD_PIN_UNKNOWN[repo] = pin or "(no toolchain pin)"
+        return None
+    return f"{GHSKILLS}/{BLOOD_REPO}/v{pin}"
 
 
 LICENSE_FILE = re.compile(r"(un)?licen[sc]e|copying", re.I)  # the start of a file name
@@ -498,7 +413,7 @@ def ensure_license(repo, d, info, changes):
 
 def desired(repo, d, boot):
     kind, changes = desired_files(repo, d, boot)
-    blood_url = blood_skill_url(repo, Path(d)) if kind == "blood" else None  # reads the `skills` entry, so before it
+    blood_url = blood_skill_url(repo, Path(d)) if kind == "blood" else None
     ensure_mcp_server(Path(d), SKILLS_SERVER, {"type": "http", "url": f"{SKILLS_URL}/"}, changes, "skills MCP server")
     if blood_url:
         ensure_mcp_server(Path(d), BLOOD_SERVER, {"type": "http", "url": blood_url}, changes, "blood Skill MCP server")
@@ -1008,27 +923,14 @@ def findings(repos, failures, sync_prs):
             "Each repo's maintenance run should merge its open `Factory sync:` PR once CI passes "
             "(`.factory/MAINTENANCE.md`), but these are still open:\n\n" + "\n".join(stale) +
             "\n\nOpen the repo's latest maintenance PR for the link to its run, or merge the sync PR by hand.")
-    newest, published = newest_blood_release(), blood_skill_versions()
-    unpublished = bool(newest and published is not None and newest not in published)
-    # A deploy that is running or done, but that the search doesn't list yet, isn't a finding (nor its absence).
-    deploying = unpublished and blood_deploy_state(newest)[0] in ("published", "running")
-    if newest and published is not None and not deploying:
+    if blood_versions() is not None:
         checked.add("blood-skill")
-    if unpublished and not deploying:
+    if BLOOD_PIN_UNKNOWN:
         found["blood-skill"] = (
-            f"Factory: Blood {newest} has no published blood SkillsJar",
-            f"`{BLOOD_SKILL}:{newest}` isn't on SkillsJars, so the Blood repos can't move to Blood {newest} "
-            "(zen-of-projects \"Blood Projects\"). The daily factory sync publishes it with "
-            "`./factory-sync.py --deploy-blood-skill --apply`; that didn't run or failed, and the run's reply says why.\n\n"
-            f"Run the command locally, or deploy `{BLOOD_ORG}/{BLOOD_REPO}` at the tag `v{newest}` on {SKILLSJARS}.")
-    elif BLOOD_SKILL_MISSING and not deploying:
-        found["blood-skill"] = (
-            "Factory: a Blood toolchain pin has no published blood SkillsJar",
-            "These Blood repos pin a toolchain whose `" + BLOOD_SKILL + "` SkillsJar isn't on SkillsJars, so their "
-            "`blood-skill` MCP URL stays on the published version it had (a URL naming an unpublished one would make the "
-            "server refuse every request):\n\n" + "\n".join(f"- {r}: `{v}`" for r, v in sorted(BLOOD_SKILL_MISSING.items())) +
-            "\n\nDeploy `anomalyco/blood` at the tag `v<version>` on " + SKILLSJARS + " (the deploy form's tag "
-            "field); the next sync then moves the URL to it (zen-of-projects \"Blood Projects\").")
+            "Factory: a Blood toolchain pin isn't a Blood release",
+            f"These Blood repos pin a toolchain with no `vX.Y.Z` tag in `{BLOOD_REPO}`, so the sync left their "
+            "`blood-skill` MCP server alone:\n\n" + "\n".join(f"- {r}: `{v}`" for r, v in sorted(BLOOD_PIN_UNKNOWN.items())) +
+            "\n\nPin a release (zen-of-projects \"Blood Projects\"); the next sync then sets the URL.")
     f, complete = skills_server_finding()
     add(f, complete, "skills-server")
     f, complete = settings_finding()
@@ -1179,8 +1081,6 @@ def main():
     if "--digest" in sys.argv:
         digest_and_weekly(repos)
         return
-    if "--deploy-blood-skill" in sys.argv:
-        sys.exit(0 if deploy_blood_skill(apply) else 1)
     if args:
         unknown = set(args) - set(repos)
         if unknown:
