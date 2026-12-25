@@ -7,7 +7,7 @@ Why the factory is built this way, and the principles every change to it follows
 2. Shared registries and production identifiers.
 3. The project list.
 
-**All guidance and conventions live in the zen-of-projects Skill, and the routines in the zen-of-maintenance Skill** (`com.jamesward:skills`, source `~/projects/skills-jamesward`; zen-of-projects is also published at https://start.jamesward.com). Every repo's agents read the released Skills from SkillsJars' MCP server, `skills` (DESIGN.md 16). Project-specific facts and exceptions live in each project's `AGENTS.md`. Don't add guidelines here; add them to the Skill. [AGENTS.md](AGENTS.md) lists where everything else goes.
+**All guidance and conventions live in the zen-of-projects Skill, and the routines in the zen-of-maintenance Skill** (`com.jamesward:skills`, source `~/projects/skills-jamesward`; zen-of-projects is also published at https://start.jamesward.com). Every repo's agents read them from the `skills` MCP server, `https://mcp.jamesward.com/`, which serves `jamesward/skills` `main` (DESIGN.md 16). Project-specific facts and exceptions live in each project's `AGENTS.md`. Don't add guidelines here; add them to the Skill. [AGENTS.md](AGENTS.md) lists where everything else goes.
 
 ## Branches
 
@@ -138,7 +138,7 @@ Verified end to end after the browser App step. In each case the run pushed, ope
 - webjars-locator-lite (Maven, routine `trig_01Q2pMzUC7gDg1RG8NEzDVd2`): PR #26.
 - hello-spring-ai-bedrock (Gradle/Kotlin, routine `trig_01XQvq7iqTV3hXCod3eXWHij`): PR #10, which enabled `allWarningsAsErrors`.
 
-**Testing an unreleased Skill:** copy `~/projects/skills-jamesward/skills/<skill>/SKILL.md` (for example `zen-of-maintenance` or `zen-of-projects`) to `.factory/skills/<skill>/SKILL.md` in the repo under test. `MAINTENANCE.md` step 1 reads that copy instead of the one the `skills` server serves. Delete it once the Skill is released. The daily factory sync also removes a copy whose exact content a `jamesward/skills` release has had (it's then a stale copy that holds the routine back from newer versions; 2026-11-04 found six, all from 2026-10-30), so a forgotten copy lasts at most until the change is released. To test a new bootstrap, also put it in the repo's `.factory/MAINTENANCE.md` by hand and run the routine before the next daily sync, which writes back the released one.
+**Testing an unmerged Skill change:** copy `~/projects/skills-jamesward/skills/<skill>/SKILL.md` (for example `zen-of-maintenance` or `zen-of-projects`) to `.factory/skills/<skill>/SKILL.md` in the repo under test. `MAINTENANCE.md` step 1 reads that copy instead of the one the `skills` server serves. Delete it once the change is merged. The daily factory sync also removes a copy whose exact content `jamesward/skills` `main` has had (it's then a stale copy that holds the routine back from newer versions; 2026-11-04 found six, all from 2026-10-30), so a forgotten copy lasts at most a day after the merge. To test a new bootstrap, also put it in the repo's `.factory/MAINTENANCE.md` by hand and run the routine before the next daily sync, which writes back the served one.
 
 **The SkillsJars plugins and their example** (`skillsjars-gradle-plugin`, `skillsjars-maven-plugin`, `skillsjars-example-spring-ai`) read the factory's Skills from the `skills` server like every repo; SkillsJars in their builds is their product, not how they get the Skills. Until a `jamesward/skills` release has the bootstrap that reads the `skills` server, `factory-sync.py` still gives them, and the repos without a JVM build, the old variant that clones jamesward/skills into `/tmp/jamesward-skills` (`LEGACY_MARKER`; TODO.md "Skills over MCP").
 
@@ -161,7 +161,7 @@ The conventions are zen-of-projects "Blood Projects". Set up this way: `jameswar
 
 1. **One-time:** the `JDK25` environment installs lld and the latest `blood` (`jdk25-setup.sh`); `blood` there is a wrapper that runs the version the repo pins, whatever it is, and downloads it on first use (on its own, a newer `blood` refuses pins below its minimum, and won't download for an agent; jamesward/skills#107). Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
 2. **Seed the repo:** the `toolchain:` pin in the root `workspace.blood` or `package.blood`, CI with `setup-blood` reading it, and `AGENTS.md`. Check that the blood SkillsJar for the pin is published (`curl -fsS https://www.skillsjars.com/com.skillsjars/anomalyco__blood__blood/latest`), else run `./factory-sync.py --deploy-blood-skill --apply` (newest release) or deploy the tag on the site first.
-3. **Factory files:** `factory-sync.py` treats a repo with `package.blood` or `workspace.blood` as `blood`: `MAINTENANCE.md` and the `skills` server with the blood Skill at the pinned version.
+3. **Factory files:** `factory-sync.py` treats a repo with `package.blood` or `workspace.blood` as `blood`: `MAINTENANCE.md`, the `skills` server, and the `blood-skill` server with the blood Skill at the pinned version.
 4. **GitHub access and routine:** the same as for sbt projects. Heroku servers use `jamesward/buildpack-blood`.
 
 ## Factory Setup: Websites (draft)
@@ -190,6 +190,7 @@ The guidance is the `zen-of-websites` Skill, plus zen-of-maintenance for the rol
 - `settings`: GitHub settings that differ, including Dependabot alerts turned off (`factory-github-settings.py`'s check; fix with its `--apply` locally).
 - `sync-failed`: one issue listing every repo the sync failed on (`!!`), with each error. A failed repo is retried once at the end of the run, after 3 minutes, and only a second failure counts: GitHub's push and API endpoints fail in bursts (2026-11-04: 16 repos got `Internal Server Error` or `fatal error in commit_refs` on push within 7 minutes, filed then as 16 separate issues). `git push` also retries a 5xx up to 4 times, and a PR create that answers 422 after a retried 5xx uses the PR that is already there.
 - `stale-sync-prs`: `Factory sync:` PRs open more than 7 days, so the repos' maintenance runs aren't merging them.
+- `skills-server`: https://mcp.jamesward.com serves an older `jamesward/skills` commit than `main`, either because it can't serve a Skill there (fix or revert it) or because its polling fails (its log says why).
 - `blood-skill`: the newest Blood release, or a Blood repo's `toolchain:` pin, has no published `com.skillsjars:anomalyco__blood__blood` SkillsJar. The daily run publishes the newest release's (see below), so this means that step failed or was denied, or a repo pins another version. Deploy `anomalyco/blood` at that tag on https://www.skillsjars.com; the next sync moves the URLs to it.
 
 **Red CI goes to the repo, not here.** The same run checks the latest commit on each managed repo's default branch. When its checks failed, the run keeps one issue open in that repo, titled `CI is failing on <branch>` and labeled `ci-red` (not `needs-human`), so the repo's next maintenance run fixes it first (zen-of-maintenance step 9); it closes the issue with a comment once the branch is green. Checks still running, none at all, or an unreadable repo leave an open issue as it is. The "## Red CI" section of the output lists them.
@@ -199,10 +200,10 @@ The guidance is the `zen-of-websites` Skill, plus zen-of-maintenance for the rol
 Without `--apply` the script prints what it would open, update or close. It only checks what a script can decide; findings that need judgment are for the evaluator in TODO.md.
 
 [`factory-sync.py`](factory-sync.py) keeps the factory-owned files in every managed repo (the repos in "Managed Repos & Schedules") equal to the factory's current versions, without running any repo's routine:
-- `.factory/MAINTENANCE.md`: the bootstrap from the zen-of-maintenance Skill of the jamesward/skills release the `skills` server serves (SkillsJars' latest `com.jamesward:skills`, tag `skills-X.Y.Z`): a new tag exists before Maven Central has the release. ai4jvm and podcast keep their own.
+- `.factory/MAINTENANCE.md`: the bootstrap from the zen-of-maintenance Skill at the `jamesward/skills` commit the `skills` server serves (`commit` in https://mcp.jamesward.com/health). ai4jvm and podcast keep their own.
 - sbt repos: `sbta` and `sbta.bat` from sbta's latest release, no `sbt`/`sbt.bat`/sbt-mcp, and `./sbta` in CI and docs (see "MCP in routines").
 - The factory-owned entries in `.mcp.json`, `.claude/settings.json` and `.kiro/settings/mcp.json`: `skills` in every repo, and `sbta` or `javadocs`. Other servers and settings are kept.
-- Blood repos: the `skills` URL names the blood SkillsJar at the `toolchain:` pin's version once it's published (zen-of-projects "Blood Projects"). Until then the URL keeps the published version it had, and the `blood-skill` finding lists the repo.
+- Blood repos: the `blood-skill` server, whose URL names the blood SkillsJar at the `toolchain:` pin's version once it's published (zen-of-projects "Blood Projects"). Until then the URL keeps the published version it had, and the `blood-skill` finding lists the repo.
 - No `.github/dependabot.yml`; a `needs-human` label.
 
 `AGENTS.md` and everything else stay with each repo's maintenance routine. Without arguments the script only reports; `--apply` opens or updates one `Factory sync:` PR per drifted repo, from the branch `claude/factory-sync`, and squash-merges it once its CI has run and passed. Missing CI, or CI that still fails after one re-run of the failed jobs, gets `needs-human` and a comment; checks still running are left for the next run. A sync PR whose CI passed is merged even if it carries `needs-human`, and the label is removed: routines add it when they can't merge (2026-11-30, no merge tool), and nothing else would ever merge it. Pass `owner/repo` arguments to limit it.
@@ -218,7 +219,7 @@ The routine `factory sync` (`trig_01NUJivtCGbUbQCyZjZAju5w`, daily 05:07 America
 
 **Classifier denials.** The auto mode classifier has denied `--apply` ("Permission Grant", "Modify Shared Resources", and from 2026-10-25 "Merge Without Review" in every run, hence `--no-merge`). A denied run still reports `SUCCEEDED`; the denial is only in the transcript and the emailed reply. A `.claude/settings.json` allowlist doesn't help (the classifier doesn't read `autoMode` from project settings), and an authorization sentence in the prompt only helped some days. The routine's own session config carries it: `auto_mode_environment` names the five owners' GitHub orgs as the owner's trusted source control, and `auto_mode_allow` describes and allows the sync's push, PR and merge-after-CI, the findings issues in this repo, and the blood SkillsJar deploy. Both include `$defaults`. Set them through the routine's `session_request.config` (writing them into `job_config.ccr.session_context` is silently dropped). **Changing the routine's prompt through `/schedule update` can reset these two fields to empty** (it did on 2026-11-03): in the same update, set the prompt and both fields, then fetch the routine and compare. The prompt also runs `--digest` first, so the digest is emailed even if `--apply` is denied.
 
-Run it locally the same way after editing the factory (`./factory-sync.py`, then `--apply`). Verified 2026-10-05: a cloud session `add_repo`'d all 44 repos without prompts and the report took 88s; locally `--apply` opened, CI-checked and merged toolbook PR #99. The script reads the bootstrap from a shallow clone of the newest jamesward/skills release tag (in cloud sessions the git proxy refuses start.jamesward.com's redirect to the raw file, HTTP 403).
+Run it locally the same way after editing the factory (`./factory-sync.py`, then `--apply`). Verified 2026-10-05: a cloud session `add_repo`'d all 44 repos without prompts and the report took 88s; locally `--apply` opened, CI-checked and merged toolbook PR #99. The script reads the bootstrap from `jamesward/skills` with git (in cloud sessions the git proxy refuses start.jamesward.com's redirect to the raw file, HTTP 403).
 
 ## Heroku control (watched apps)
 
@@ -608,7 +609,7 @@ Heroku App: mcp-sample
 
 ### mcp.jamesward.com
 
-James Ward's MCP server: serves the Skills from `jamesward/skills` `main` (read at startup). A Scala/ZIO server on Heroku, deployed as a GraalVM native binary through buildpack-scala's native image mode.
+James Ward's MCP server: serves the Skills from `jamesward/skills` `main` (checked every minute) to every managed repo (DESIGN.md 16). A Scala/ZIO server on Heroku, deployed as a GraalVM native binary through buildpack-scala's native image mode.
 
 Source: https://github.com/jamesward/mcp
 Heroku App: mcp-jamesward

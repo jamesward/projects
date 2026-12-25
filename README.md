@@ -36,7 +36,7 @@ flowchart LR
     ops["heroku-ops<br/>watcher and read-only MCP server"]
   end
 
-  skills -->|"released as com.jamesward:skills, served by skillsjars.com/mcp"| repos
+  skills -->|"main, served by mcp.jamesward.com"| repos
   maint -->|"dependency PRs, merged after CI"| repos
   maint -.->|"Factory improvement PRs"| skills
   maint -.->|"Factory improvement PRs"| factory
@@ -51,7 +51,7 @@ flowchart LR
   opsrepo -->|"deploy on merge"| ops
   maint -->|"email report"| owner
   sync -->|"daily digest of what needs you"| owner
-  owner -->|"reviews and merges PRs, releases the Skill"| factory
+  owner -->|"reviews and merges PRs"| factory
 ```
 
 Dashed arrows are proposals that a human reviews. The arrow from heroku-ops to the routines is built but not switched on yet (see [what is live](#what-is-live-and-what-is-planned)).
@@ -60,7 +60,7 @@ Dashed arrows are proposals that a human reviews. The arrow from heroku-ops to t
 
 **Managed repos.** Every project lives in its own repo and has a `.factory/MAINTENANCE.md` file: a short, identical bootstrap that tells the routine to read the Skills and follow them. The project's own `AGENTS.md` records what is special about it (its test command, its Java version, why a dependency is pinned). [FACTORY.md](FACTORY.md) lists every repo, its schedule and its routine.
 
-**The Skills ([jamesward/skills](https://github.com/jamesward/skills)).** `zen-of-projects` holds the conventions for every project, and `zen-of-maintenance` the maintenance and incident routines' steps and the bootstrap. They are published as `com.jamesward:skills`, and every repo reads the latest release from SkillsJars' MCP server, so a change to a Skill reaches the routines only after a release ([DESIGN.md](DESIGN.md) 16). Changing a Skill changes every project at once, which is why it is released by hand.
+**The Skills ([jamesward/skills](https://github.com/jamesward/skills)).** `zen-of-projects` holds the conventions for every project, and `zen-of-maintenance` the maintenance and incident routines' steps and the bootstrap. Every repo reads them from [mcp.jamesward.com](https://mcp.jamesward.com), which serves `main`, so a merged change reaches the next run of every routine ([DESIGN.md](DESIGN.md) 16). Changing a Skill changes every project at once, which is why only the owner merges there.
 
 **Maintenance routines.** A routine is a saved Claude Code session that runs on a schedule in a cloud environment with Java 25 (`JDK25`). There is one per repo, named `<repo> maintenance`. Each run follows the Skills: update the dependencies to their latest releases, align the project with the conventions, run the full validation, push a rolling pull request, wait for CI, and merge it when it holds only routine changes. Anything else gets the `needs-human` label and waits.
 
@@ -99,7 +99,7 @@ sequenceDiagram
   S->>R: start, with a fresh clone
   R->>G: read .factory/MAINTENANCE.md
   R->>G: merge the open Factory sync PR once its CI passes
-  R->>K: read the released Skills from the skills MCP server
+  R->>K: read the Skills from the skills MCP server
   R->>R: update dependencies, align with the Skill, run the full validation
   R->>G: push the rolling PR (claude/maintenance)
   G-->>R: CI result
@@ -116,7 +116,7 @@ sequenceDiagram
 
 ### The factory improves itself
 
-Every run ends with a review of the run itself: tool friction, instructions that were missing or wrong, anything the agent had to guess. Each finding goes where it fixes the most: the project's `AGENTS.md` if it concerns only that project, the Skill if it applies to every project, this repo if it concerns setup or scripts. The last two become `Factory improvement:` pull requests that routines never merge. The owner reviews them, merges them and releases the Skill, and the next round of runs picks the change up. The daily factory sync adds its own checks and opens a `needs-human` issue for each finding, closing it when the problem goes away.
+Every run ends with a review of the run itself: tool friction, instructions that were missing or wrong, anything the agent had to guess. Each finding goes where it fixes the most: the project's `AGENTS.md` if it concerns only that project, the Skill if it applies to every project, this repo if it concerns setup or scripts. The last two become `Factory improvement:` pull requests that routines never merge. The owner reviews and merges them, and the next round of runs picks the change up. The daily factory sync adds its own checks and opens a `needs-human` issue for each finding, closing it when the problem goes away.
 
 ### Watching production
 

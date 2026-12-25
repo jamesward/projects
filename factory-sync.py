@@ -15,15 +15,15 @@
 Managed repos are the ones in FACTORY.md's schedule tables. For each, the default branch is
 compared with the canonical factory files:
 
-  .factory/MAINTENANCE.md    the bootstrap in the zen-of-maintenance Skill of the latest jamesward/skills release
-                             (tag skills-X.Y.Z); for CUSTOM_MAINTENANCE only the paragraphs its own file copies
+  .factory/MAINTENANCE.md    the bootstrap in the zen-of-maintenance Skill at the jamesward/skills commit the
+                             `skills` server serves; for CUSTOM_MAINTENANCE only the paragraphs its own file copies
                              from the bootstrap (matched by first line). While the released bootstrap still
                              extracts com.jamesward:skills (LEGACY_MARKER), NO_SKILLS_DEP and Node, buildpack
                              and GitHub Action repos get the variant that clones jamesward/skills instead
-  skills MCP server          every repo, sites included: `skills`, https://www.skillsjars.com/mcp with
-                             ?skill=com.jamesward:skills (latest release), plus for Blood repos the blood
-                             SkillsJar at the version of the repo's `toolchain:` pin, if that version is
-                             published (else the published version the URL had; a finding says it's missing)
+  skills MCP server          every repo, sites included: `skills`, https://mcp.jamesward.com/ (jamesward/skills main)
+  blood-skill MCP server     Blood repos: SkillsJars' MCP server with the blood SkillsJar at the version of the
+                             repo's `toolchain:` pin, if that version is published (else the published version
+                             the URL had; a finding says it's missing)
   sbt repos                  sbta: `sbta`/`sbta.bat` from its latest release, no `sbt`/`sbt.bat`, no
                              sbt-mcp plugin/settings/bridge, the `sbta` MCP server, ./sbta in CI and
                              docs (factory_sbta.py; not for SBT_KEEP_LAUNCHER)
@@ -35,7 +35,7 @@ compared with the canonical factory files:
   heroku-ops MCP server      in .mcp.json, .kiro/settings/mcp.json and .claude/settings.json of the repos of the
                              watched Heroku apps (FACTORY.md's table); no credentials in the files
   .github/dependabot.yml     must not exist
-  .factory/skills/<skill>/SKILL.md  removed once a jamesward/skills release has had that exact version of that Skill (a stale test copy)
+  .factory/skills/<skill>/SKILL.md  removed once jamesward/skills main has had that exact version of that Skill (a stale test copy)
   line endings               files stored as their .gitattributes say (no diff in a fresh clone)
   labels                     needs-human, incident, ci-red and factory-improvement must exist
   red CI on the default branch  an issue in that repo, labeled ci-red (not needs-human): the repo's
@@ -57,7 +57,7 @@ It never triggers a routine.
 
 A full run (no owner/repo arguments) then checks findings: GitHub settings that differ
 (factory-github-settings.py's check, which includes Dependabot alerts being on), repos the sync
-failed on, "Factory sync:" PRs open more than 7 days, and a blood SkillsJar that isn't published for the
+failed on, "Factory sync:" PRs open more than 7 days, a skills server that isn't on main, and a blood SkillsJar that isn't published for the
 newest Blood release or for a repo's toolchain pin. With --apply it keeps one needs-human issue per finding in
 jamesward/projects (opened, updated, and closed once the finding is gone; left open when the run
 couldn't check it); without --apply it prints what it would do.
@@ -109,15 +109,17 @@ NO_SKILLS_DEP = {"skillsjars/skillsjars-gradle-plugin", "skillsjars/skillsjars-m
 
 JAVADOCS = {"type": "http", "url": "https://www.javadocs.dev/mcp"}
 
-# Every repo's agents read the Skills from SkillsJars' MCP server (zen-of-projects "Skills and MCP live in the
-# project"): the latest com.jamesward:skills release, and for Blood repos the blood Skill at the toolchain's version.
+# Every repo's agents read the Skills from jamesward/mcp, which serves jamesward/skills main (zen-of-projects "Skills
+# and MCP live in the project"). Blood repos also read the blood Skill, at the toolchain's version, from SkillsJars.
 SKILLS_SERVER = "skills"
+SKILLS_URL = "https://mcp.jamesward.com"
+BLOOD_SERVER = "blood-skill"
 SKILLSJARS = "https://www.skillsjars.com"
-JAMESWARD_SKILLS = "com.jamesward:skills"
 BLOOD_SKILL = "com.skillsjars:anomalyco__blood__blood"
 BLOOD_ORG, BLOOD_REPO = "anomalyco", "blood"
 BLOOD_DEPLOY_WAIT_SECONDS = 16 * 60  # SkillsJars gives up on a deploy after 15 minutes
 BLOOD_DEPLOY_POLL_SECONDS = 15
+SKILLS_POLL_GRACE = 150  # the skills server polls every minute
 
 # Until the released bootstrap reads the Skills from the `skills` server, it extracts com.jamesward:skills, and the
 # repos without a SkillsJars build get the variant that clones jamesward/skills (no_skills_bootstrap). Remove this
@@ -179,37 +181,32 @@ SKILLS_REPO = "https://github.com/jamesward/skills"
 SKILL_PATH = "skills/zen-of-maintenance/SKILL.md"  # the Skill that holds the bootstrap
 
 
-def release_tags():
-    """jamesward/skills' release tags (skills-X.Y.Z, made by maven-release-plugin), oldest first."""
-    out = run("git", "ls-remote", "--tags", "--refs", SKILLS_REPO, "skills-*").stdout
-    tags = [l.split("refs/tags/", 1)[1] for l in out.splitlines() if re.search(r"refs/tags/skills-\d+(\.\d+)*$", l)]
-    return sorted(tags, key=lambda t: [int(x) for x in t[len("skills-"):].split(".")])
+_served_commit = None
+
+
+def served_skills_commit():
+    """The jamesward/skills commit the `skills` server serves. Not simply main: the server is up to a minute behind it,
+    and keeps the last good commit when main has a Skill it can't serve."""
+    global _served_commit
+    if _served_commit is None:
+        health = json.loads(run("curl", "-fsS", "--retry", "3", "-m", "60", f"{SKILLS_URL}/health").stdout)
+        if not re.fullmatch(r"[0-9a-f]{40}", health.get("commit") or ""):
+            sys.exit(f"{SKILLS_URL}/health names no commit: {health}")
+        _served_commit = health["commit"]
+    return _served_commit
 
 
 def skill_text():
-    """The released zen-of-maintenance Skill, which holds the bootstrap (FACTORY_SKILL_FILE overrides it,
-    for testing an unreleased Skill locally), from a shallow clone of the release tag the `skills` server serves.
-    Routines read the released Skills (the `skills` server serves the latest release), so the bootstrap is the
-    released one too: a change merged to jamesward/skills main reaches the repos only once it's released."""
+    """The zen-of-maintenance Skill, which holds the bootstrap, at the commit the `skills` server serves, so a repo's
+    bootstrap and the Skills its routine reads are from the same commit (FACTORY_SKILL_FILE overrides it, for testing
+    a Skill change locally)."""
     if os.environ.get("FACTORY_SKILL_FILE"):
         return Path(os.environ["FACTORY_SKILL_FILE"]).read_text()
-    tag = f"skills-{served_skills_version()}"
-    if tag not in release_tags():
-        sys.exit(f"SkillsJars serves {JAMESWARD_SKILLS} {tag[len('skills-'):]}, but {SKILLS_REPO} has no tag {tag}")
+    commit = served_skills_commit()
     with tempfile.TemporaryDirectory() as t:
-        run("git", "clone", "-q", "--depth", "1", "--branch", tag, SKILLS_REPO, t)
-        if not (Path(t) / SKILL_PATH).exists():
-            sys.exit(f"{SKILL_PATH} isn't in {SKILLS_REPO} {tag}")
-        return (Path(t) / SKILL_PATH).read_text()
-
-
-def served_skills_version():
-    """The com.jamesward:skills version the `skills` server serves: SkillsJars' latest. A release's tag exists before
-    Maven Central and SkillsJars have the release (2026-12-23: tag skills-0.0.35 while SkillsJars still served 0.0.34),
-    so the bootstrap follows what the server serves, never a newer tag."""
-    g, a = JAMESWARD_SKILLS.split(":")
-    out = run("curl", "-fsS", "--retry", "3", f"{SKILLSJARS}/{g}/{a}/latest").stdout
-    return json.loads(out)["version"]
+        run("git", "init", "-q", t)
+        run("git", "fetch", "-q", "--depth", "1", SKILLS_REPO, commit, cwd=t)
+        return run("git", "show", f"FETCH_HEAD:{SKILL_PATH}", cwd=t).stdout
 
 
 TEST_SKILL_COPIES = ".factory/skills"  # .factory/skills/<skill>/SKILL.md
@@ -217,19 +214,19 @@ _skill_blobs = None
 
 
 def published_skill_blobs():
-    """{skill name: git blob ids of every version of skills/<skill>/SKILL.md that a jamesward/skills release has had}.
-    A test copy still differs from every release until its change is released, so it stays until then."""
+    """{skill name: git blob ids of every version of skills/<skill>/SKILL.md up to the served commit}.
+    A test copy differs from all of them until its change is merged, so it stays until then."""
     global _skill_blobs
     if _skill_blobs is None:
         _skill_blobs = {}
         with tempfile.TemporaryDirectory() as t:
             run("git", "clone", "-q", "--bare", SKILLS_REPO, t)
-            for tag in release_tags():
-                out = run("git", "ls-tree", "-r", tag, "--", "skills", cwd=t).stdout
-                for l in out.splitlines():
-                    m = re.fullmatch(r"\S+ blob (\S+)\tskills/([^/]+)/SKILL\.md", l)
-                    if m:
-                        _skill_blobs.setdefault(m.group(2), set()).add(m.group(1))
+            out = run("git", "log", "--format=", "--raw", "--no-abbrev", "--no-renames", "-m", served_skills_commit(),
+                      "--", "skills", cwd=t).stdout
+            for l in out.splitlines():
+                m = re.fullmatch(r":\S+ \S+ \S+ ([0-9a-f]{40}) \S+\tskills/([^/]+)/SKILL\.md", l)
+                if m:
+                    _skill_blobs.setdefault(m.group(2), set()).add(m.group(1))
     return _skill_blobs
 
 
@@ -443,37 +440,34 @@ def deploy_blood_skill(apply):
     return False
 
 
-def skills_url(repo, d, kind):
-    """The `skills` server's URL for this repo (zen-of-projects "Skills and MCP live in the project", "Blood Projects").
-    A `skill` parameter that names an unpublished version makes the server answer every request with HTTP 400, so a
-    Blood pin is used only once its SkillsJar is published; until then the URL keeps the published version it had."""
-    params = [JAMESWARD_SKILLS]
-    if kind == "blood":
-        pin, published = toolchain_pin(d), blood_skill_versions()
-        current = None
-        j = load_json(d / ".mcp.json") or {}
-        m = re.search(r"[?&]skill=" + re.escape(BLOOD_SKILL) + r"(?::([^&]+))?(?:&|$)",
-                      j.get("mcpServers", {}).get(SKILLS_SERVER, {}).get("url", ""))
-        if m:
-            current = m.group(1) or ""
-        if published is None:  # SkillsJars didn't answer: leave the Blood part as it is
-            if current is not None:
-                params.append(BLOOD_SKILL + (f":{current}" if current else ""))
-        elif pin and pin in published:
-            params.append(f"{BLOOD_SKILL}:{pin}")
-        else:
-            BLOOD_SKILL_MISSING[repo] = pin or "(no toolchain pin)"
-            if current and current in published:
-                params.append(f"{BLOOD_SKILL}:{current}")
-            elif published:
-                params.append(BLOOD_SKILL)  # the latest published version
-    return f"{SKILLSJARS}/mcp?" + "&".join(f"skill={p}" for p in params)
+def blood_skill_url(repo, d):
+    """The `blood-skill` server's URL for this Blood repo (zen-of-projects "Blood Projects"), or None to leave it alone.
+    A `skill` parameter that names an unpublished version makes the server answer every request with HTTP 400, so the
+    pin is used only once its SkillsJar is published; until then the URL keeps the published version it had."""
+    pin, published = toolchain_pin(d), blood_skill_versions()
+    if published is None:  # SkillsJars didn't answer
+        return None
+    servers = (load_json(d / ".mcp.json") or {}).get("mcpServers", {})
+    current = None
+    for name in (BLOOD_SERVER, SKILLS_SERVER):  # until 2026-12 it was a parameter of the `skills` server
+        m = re.search(r"[?&]skill=" + re.escape(BLOOD_SKILL) + r":([^&]+)", servers.get(name, {}).get("url", ""))
+        current = current or (m and m.group(1))
+    if pin and pin in published:
+        version = f":{pin}"
+    else:
+        BLOOD_SKILL_MISSING[repo] = pin or "(no toolchain pin)"
+        if not published:
+            return None
+        version = f":{current}" if current in published else ""  # else the latest published version
+    return f"{SKILLSJARS}/mcp?skill={BLOOD_SKILL}{version}"
 
 
 def desired(repo, d, boot):
     kind, changes = desired_files(repo, d, boot)
-    ensure_mcp_server(Path(d), SKILLS_SERVER, {"type": "http", "url": skills_url(repo, Path(d), kind)}, changes,
-                      "skills MCP server (SkillsJars)")
+    blood_url = blood_skill_url(repo, Path(d)) if kind == "blood" else None  # reads the `skills` entry, so before it
+    ensure_mcp_server(Path(d), SKILLS_SERVER, {"type": "http", "url": f"{SKILLS_URL}/"}, changes, "skills MCP server")
+    if blood_url:
+        ensure_mcp_server(Path(d), BLOOD_SERVER, {"type": "http", "url": blood_url}, changes, "blood Skill MCP server")
     url, watched = ops_mcp()
     if url and repo in watched and kind != "site" and repo not in CUSTOM_MAINTENANCE:
         ensure_ops_mcp(Path(d), url, changes)
@@ -517,7 +511,7 @@ def desired_files(repo, d, boot):
             (d / f).unlink()
             changes.append(f"remove {f} (the routine keeps dependencies current)")
 
-    # A test copy of an unreleased Skill (FACTORY.md "Testing an unreleased Skill") is stale once jamesward/skills main
+    # A test copy of an unmerged Skill change (FACTORY.md "Testing an unmerged Skill change") is stale once jamesward/skills main
     # has had exactly that content: from then on it only holds the routine back from newer Skill versions.
     for copy in sorted((d / TEST_SKILL_COPIES).glob("*/SKILL.md")):
         blob = run("git", "hash-object", str(copy), cwd=d).stdout.strip()
@@ -527,7 +521,7 @@ def desired_files(repo, d, boot):
                 if parent.exists() and not any(parent.iterdir()):
                     parent.rmdir()
             rel = copy.relative_to(d)
-            changes.append(f"remove {rel} (a version jamesward/skills main already had; the routine reads the released Skill)")
+            changes.append(f"remove {rel} (a version jamesward/skills main already had; the routine reads the served Skill)")
 
     if repo in CUSTOM_MAINTENANCE and (d / ".factory/MAINTENANCE.md").exists():
         site = (d / ".factory/MAINTENANCE.md").read_text()
@@ -892,6 +886,29 @@ def settings_finding():
     return ("settings", f"Factory: GitHub settings differ on {len(lines)} repo(s)", body), not unknown
 
 
+def skills_server_finding():
+    """(finding or None, complete): the `skills` server doesn't serve jamesward/skills main."""
+    def look():
+        health = json.loads(run("curl", "-fsS", "--retry", "3", "-m", "60", f"{SKILLS_URL}/health").stdout)
+        main = run("git", "ls-remote", SKILLS_REPO, "refs/heads/main").stdout.split()[0]
+        return health, main
+    try:
+        health, main = look()
+        if health["commit"] != main:  # it polls every minute
+            time.sleep(SKILLS_POLL_GRACE)
+            health, main = look()
+    except (RuntimeError, ValueError, KeyError, IndexError) as e:
+        print(f"?  skills server: {e}")
+        return None, False
+    if health["commit"] == main:
+        return None, True
+    why = ("It can't serve main: a Skill there has invalid frontmatter or is over the size limits. Its log names the Skill."
+           if health.get("rejected") == main else "It isn't picking up new commits. Its log says why.")
+    return ("skills-server", "Factory: the skills server is behind jamesward/skills main",
+            f"{SKILLS_URL} serves jamesward/skills at `{health['commit'][:10]}`, but main is at `{main[:10]}`, so the "
+            f"routines don't get the newer Skills. {why}"), True
+
+
 BAD_CONCLUSIONS = ("failure", "timed_out", "startup_failure")
 
 
@@ -974,10 +991,12 @@ def findings(repos, failures, sync_prs):
         found["blood-skill"] = (
             "Factory: a Blood toolchain pin has no published blood SkillsJar",
             "These Blood repos pin a toolchain whose `" + BLOOD_SKILL + "` SkillsJar isn't on SkillsJars, so their "
-            "`skills` MCP URL stays on the newest published version (a URL naming an unpublished one would make the "
+            "`blood-skill` MCP URL stays on the published version it had (a URL naming an unpublished one would make the "
             "server refuse every request):\n\n" + "\n".join(f"- {r}: `{v}`" for r, v in sorted(BLOOD_SKILL_MISSING.items())) +
             "\n\nDeploy `anomalyco/blood` at the tag `v<version>` on " + SKILLSJARS + " (the deploy form's tag "
             "field); the next sync then moves the URL to it (zen-of-projects \"Blood Projects\").")
+    f, complete = skills_server_finding()
+    add(f, complete, "skills-server")
     f, complete = settings_finding()
     add(f, complete, "settings")
     checked.update(f"ci-red:{repo}" for repo in repos)  # moved to the repos themselves (sync_ci_issues)
