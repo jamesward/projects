@@ -337,8 +337,8 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/blood-feed` | Mon | 08:07 | `trig_01CEhemh8RJWw2sMuac8LAxb` |
 | `jamesward/blood-mcp` | Tue | 08:07 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
 | `jamesward/buildpack-blood` | Wed | 08:07 | `trig_01DEAGrJ4BcKipmRre94fxSD` |
-| `jamesward/blood-githttp` | Thu | 08:07 | |
-| `jamesward/ghskills` | Fri | 08:07 | |
+| `jamesward/blood-githttp` | Thu | 08:07 | `trig_01FjxFiWy8i4tw1q9QpduS3g` |
+| `jamesward/ghskills` | Fri | 08:07 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
 
 ## Registries & Production Identifiers
 
