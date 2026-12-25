@@ -34,6 +34,9 @@ compared with the canonical factory files:
   .kiro/settings/mcp.json    the factory-owned server entry; others kept
   heroku-ops MCP server      in .mcp.json, .kiro/settings/mcp.json and .claude/settings.json of the repos of the
                              watched Heroku apps (FACTORY.md's table); no credentials in the files
+  LICENSE                    Apache 2.0 (this repo's LICENSE) in public repos that have no license file, except forks and
+                             repos whose build or README declares another license: their maintenance routine adds
+                             that one (zen-of-projects "License"). An existing license is never changed
   .github/dependabot.yml     must not exist
   .factory/skills/<skill>/SKILL.md  removed once jamesward/skills main has had that exact version of that Skill (a stale test copy)
   line endings               files stored as their .gitattributes say (no diff in a fresh clone)
@@ -460,6 +463,37 @@ def blood_skill_url(repo, d):
             return None
         version = f":{current}" if current in published else ""  # else the latest published version
     return f"{SKILLSJARS}/mcp?skill={BLOOD_SKILL}{version}"
+
+
+LICENSE_FILE = re.compile(r"(un)?licen[sc]e|copying", re.I)  # the start of a file name
+LICENSE_METADATA = ("README*", "pom.xml", "build.sbt", "build.gradle", "build.gradle.kts", "package.json",
+                    "package.blood", "PklProject")
+OTHER_LICENSE = re.compile(r"\b(MIT|BSD|ISC|MPL|EPL|[AL]?GPL|CC0|CC[- ]BY|Mozilla Public|Eclipse Public|Creative Commons"
+                           r"|Unlicense|UNLICENSED|[Pp]roprietary|[Aa]ll rights reserved)")
+
+
+def declared_license(d):
+    """A license other than Apache that the build metadata or a README names near the word "license", or None. It may
+    be a dependency's or a test fixture's: that only leaves the choice to the repo's maintenance routine."""
+    files = run("git", "ls-files", "--", *(p for m in LICENSE_METADATA for p in (m, f"**/{m}")), cwd=d).stdout.split("\n")
+    for f in filter(None, files):
+        lines = (d / f).read_text(errors="replace").splitlines() if (d / f).is_file() else []
+        for i, l in enumerate(lines):
+            m = re.search(r"licen[sc]e", l, re.I) and OTHER_LICENSE.search("\n".join(lines[i:i + 3]))
+            if m:
+                return f"{m.group(1)} in {f}"
+    return None
+
+
+def ensure_license(repo, d, info, changes):
+    if info["private"] or info["fork"] or any(LICENSE_FILE.match(p.name) for p in d.iterdir()):
+        return
+    other = declared_license(d)
+    if other:
+        print(f"?  {repo}: no LICENSE file, and it names another license ({other}); left to its maintenance routine")
+        return
+    (d / "LICENSE").write_text((HERE / "LICENSE").read_text())
+    changes.append("LICENSE: Apache 2.0, the default for public repos (zen-of-projects \"License\")")
 
 
 def desired(repo, d, boot):
@@ -1182,6 +1216,7 @@ def main():
                 sync_prs[repo] = (pr["number"], pr["created_at"])
             clone(repo, default, d)
             kind, changes = desired(repo, d, boot)
+            ensure_license(repo, d, info, changes)
             if kind == "sbt" and repo not in SBT_KEEP_LAUNCHER:
                 agents_stale[repo] = factory_sbta.agents_leftovers(d)
             label = ensure_label(repo, apply)
