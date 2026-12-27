@@ -20,7 +20,7 @@ compared with the canonical factory files:
                              and GitHub Action repos get the variant that clones jamesward/skills instead
   skills MCP server          every repo, sites included: `skills`, https://mcp.jamesward.com/ (jamesward/skills main)
   blood-skill MCP server     Blood repos: https://ghskills.jamesward.dev/anomalyco/blood/vX.Y.Z, Blood's own Skill at the
-                             release the repo's `toolchain:` pins
+                             release the repo's `toolchain:` (or its BLOOD_PINS file) pins
   sbt repos                  sbta: `sbta`/`sbta.bat` from its latest release, no `sbt`/`sbt.bat`, no
                              sbt-mcp plugin/settings/bridge, the `sbta` MCP server, ./sbta in CI and
                              docs (factory_sbta.py; not for SBT_KEEP_LAUNCHER)
@@ -339,10 +339,19 @@ def ensure_ops_mcp(d, url, changes):
     ensure_mcp_server(d, OPS_SERVER, {"type": "http", "url": url}, changes, "heroku-ops MCP server")
 
 
-def toolchain_pin(d):
+# Blood repos without a root manifest: {repo: (file, pattern of the version it pins)}. blood-in-blood is built inside a
+# clone of the compiler's repository, whose release tag its build.sh names.
+BLOOD_PINS = {"jamesward/blood-in-blood": ("build.sh", r"git clone .* -b v(\d+\.\d+\.\d+) https://github\.com/anomalyco/blood ")}
+
+
+def toolchain_pin(repo, d):
     """The `toolchain: "X.Y.Z"` pin of a Blood repo: the root workspace.blood, else package.blood (the file Blood and its
-    setup-blood action read). Manifests are flat records, so the first match outside `//` comments is it, as in
-    buildpack-blood's blood_manifest_pin."""
+    setup-blood action read), or what BLOOD_PINS says. Manifests are flat records, so the first match outside `//`
+    comments is it, as in buildpack-blood's blood_manifest_pin."""
+    if repo in BLOOD_PINS:
+        file, pattern = BLOOD_PINS[repo]
+        m = re.search(pattern, (d / file).read_text()) if (d / file).exists() else None
+        return m.group(1) if m else None
     for f in ("workspace.blood", "package.blood"):
         if (d / f).exists():
             for line in (d / f).read_text().splitlines():
@@ -371,7 +380,7 @@ BLOOD_PIN_UNKNOWN = {}
 def blood_skill_url(repo, d):
     """The `blood-skill` server's URL for this Blood repo (zen-of-projects "Blood Projects"), or None to leave it alone:
     the server answers 404 for a tag that doesn't exist, so only a pin that is a release goes into the URL."""
-    pin, versions = toolchain_pin(d), blood_versions()
+    pin, versions = toolchain_pin(repo, d), blood_versions()
     if versions is None:  # GitHub didn't answer
         return None
     if pin not in versions:
@@ -429,7 +438,7 @@ def desired_files(repo, d, boot):
     changes = []
     kind = "sbt" if (d / "build.sbt").exists() else (
         "jvm" if any((d / f).exists() for f in ("pom.xml", "build.gradle.kts", "build.gradle")) else (
-        "blood" if any((d / f).exists() for f in ("package.blood", "workspace.blood")) else (
+        "blood" if repo in BLOOD_PINS or any((d / f).exists() for f in ("package.blood", "workspace.blood")) else (
         "node" if (d / "package.json").exists() else (
         "buildpack" if (d / "bin/compile").exists() and (d / "bin/detect").exists() else (
         # A GitHub Action repo (better-cache-action): no build of its own, sbt and Maven test fixtures.

@@ -157,11 +157,11 @@ The conventions are zen-of-projects "Node.js Projects". Set up this way: `jamesw
 
 ## Factory Setup: Blood Projects
 
-The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25) and the libraries in "Blood libraries" (2026-12-23). rss2mcp's CI still installs Blood from a `BLOOD_VERSION`, which its next run replaces with `setup-blood`.
+The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25) and the projects in "Blood libraries" and "Blood programs". Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the weekly runs do it.
 
-1. **One-time:** the `JDK25` environment installs lld and the latest `blood` (`jdk25-setup.sh`); `blood` there is a wrapper that runs the version the repo pins, whatever it is, and downloads it on first use (on its own, a newer `blood` refuses pins below its minimum, and won't download for an agent; jamesward/skills#107). Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
+1. **One-time:** the `JDK25` environment installs lld, bubblewrap (blood-cad's sandbox) and the latest `blood` (`jdk25-setup.sh`); `blood` there is a wrapper that runs the version the repo pins, whatever it is, and downloads it on first use (on its own, a newer `blood` refuses pins below its minimum, and won't download for an agent; jamesward/skills#107). Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
 2. **Seed the repo:** the `toolchain:` pin in the root `workspace.blood` or `package.blood`, CI with `setup-blood` reading it, and `AGENTS.md`.
-3. **Factory files:** `factory-sync.py` treats a repo with `package.blood` or `workspace.blood` as `blood`: `MAINTENANCE.md`, the `skills` server, and the `blood-skill` server with the blood Skill at the pinned version.
+3. **Factory files:** `factory-sync.py` treats a repo with `package.blood` or `workspace.blood` as `blood`: `MAINTENANCE.md`, the `skills` server, and the `blood-skill` server with the blood Skill at the pinned version. A Blood repo without a root manifest needs an entry in its `BLOOD_PINS`, which says what file pins the version (`jamesward/blood-in-blood`).
 4. **GitHub access and routine:** the same as for sbt projects. Heroku servers use `jamesward/buildpack-blood`.
 
 ## Factory Setup: Websites (draft)
@@ -339,6 +339,12 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/buildpack-blood` | Wed | 08:07 | `trig_01DEAGrJ4BcKipmRre94fxSD` |
 | `jamesward/blood-githttp` | Thu | 08:07 | `trig_01FjxFiWy8i4tw1q9QpduS3g` |
 | `jamesward/ghskills` | Fri | 08:07 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
+| `jamesward/blood-solid` | Mon | 08:17 |  |
+| `jamesward/bloodstain` | Tue | 08:17 |  |
+| `jamesward/bloodletter` | Wed | 08:17 |  |
+| `jamesward/blood-open-responses` | Thu | 08:17 |  |
+| `jamesward/blood-in-blood` | Thu | 08:27 |  |
+| `jamesward/blood-cad` | Fri | 08:17 |  |
 
 ## Registries & Production Identifiers
 
@@ -434,7 +440,7 @@ Source: https://github.com/jamesward/better-cache-action
 
 ### Blood libraries
 
-James Ward's libraries for the Blood language (`anomalyco/blood`), each fetched by the others and by rss2mcp and ghskills as a `.Git` dependency (branch `main`, pinned by each user's `package.lock`). Managed weekly (zen-of-projects "Blood Projects").
+James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by each other and by rss2mcp, ghskills and blood-cad as `.Git` dependencies (branch `main`, pinned by each user's `package.lock`). Managed weekly (zen-of-projects "Blood Projects").
 
 - blood-testcontainers: Testcontainers for Blood, over Docker's Engine API. Source: https://github.com/jamesward/blood-testcontainers
 - blood-jwt (package `jose`): JWS, JWT and JWK Sets. Source: https://github.com/jamesward/blood-jwt
@@ -443,6 +449,18 @@ James Ward's libraries for the Blood language (`anomalyco/blood`), each fetched 
 - blood-feed: RSS and Atom parsing, matching Rome. Source: https://github.com/jamesward/blood-feed
 - blood-mcp: an MCP server and client library, conformance-tested. Source: https://github.com/jamesward/blood-mcp
 - blood-githttp (package `githttp`): a read-only client for git's smart HTTP protocol v2, which reads one directory of a commit and nothing else; its `testing/` package serves repositories with `git upload-pack` for tests. Source: https://github.com/jamesward/blood-githttp
+- blood-solid (packages `solid`, `flat`, `stl` and `threemf`): solid modeling for 3D printing, with polygons and the STL and 3MF formats. Source: https://github.com/jamesward/blood-solid
+- bloodletter: a slicer, from STL to G-code, also as WebAssembly for the browser. Source: https://github.com/jamesward/bloodletter
+- bloodstain: source code as highlighted HTML. Source: https://github.com/jamesward/bloodstain
+- blood-open-responses (package `openresponses`): an Open Responses client and server for models of any provider. Source: https://github.com/jamesward/blood-open-responses
+- blood-in-blood (package `inblood`): runs untrusted Blood in the compiler's interpreter, as a Blood package and a WebAssembly module. It builds inside a clone of the compiler's repository, whose release tag `build.sh` pins, and `open.sh` changes private parts of the compiler there, so any release can break it. A build needs about 16 GB of memory. Nothing depends on it but an experiment in blood-cad. Source: https://github.com/jamesward/blood-in-blood
+
+
+### Blood programs
+
+rss2mcp and ghskills are in production ("Watched Heroku apps").
+
+- blood-cad: a web app where an AI agent, over MCP or in the page, makes 3D models for printing. A private repo, not deployed. Its tests need Docker and bubblewrap. Source: https://github.com/jamesward/blood-cad
 
 
 ### cfn-extras-resource
