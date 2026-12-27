@@ -284,7 +284,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/ghskills` | 07:12 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
 | `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
 | `jamesward/blood-cad` | 07:22 |  |
-| `jamesward/rpms` | 07:27 |  |
+| `jamesward/rpms` | 07:27 | `trig_01D7E3GzxhNXwr5A26FA8pfm` |
 
 ### Managed repos (weekly, default)
 
