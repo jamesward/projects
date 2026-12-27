@@ -159,7 +159,7 @@ The conventions are zen-of-projects "Node.js Projects". Set up this way: `jamesw
 
 The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25) and the projects in "Blood libraries" and "Blood programs". Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the weekly runs do it.
 
-1. **One-time:** the `JDK25` environment installs lld, bubblewrap (blood-cad's sandbox) and the latest `blood` (`jdk25-setup.sh`); `blood` there is a wrapper that runs the version the repo pins, whatever it is, and downloads it on first use (on its own, a newer `blood` refuses pins below its minimum, and won't download for an agent; jamesward/skills#107). Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
+1. **One-time:** the `JDK25` environment installs lld and the latest `blood` (`jdk25-setup.sh`); `blood` there is a wrapper that runs the version the repo pins, whatever it is, and downloads it on first use (on its own, a newer `blood` refuses pins below its minimum, and won't download for an agent; jamesward/skills#107). Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
 2. **Seed the repo:** the `toolchain:` pin in the root `workspace.blood` or `package.blood`, CI with `setup-blood` reading it, and `AGENTS.md`.
 3. **Factory files:** `factory-sync.py` treats a repo with `package.blood` or `workspace.blood` as `blood`: `MAINTENANCE.md`, the `skills` server, and the `blood-skill` server with the blood Skill at the pinned version. A Blood repo without a root manifest needs an entry in its `BLOOD_PINS`, which says what file pins the version (`jamesward/blood-in-blood`).
 4. **GitHub access and routine:** the same as for sbt projects. Heroku servers use `jamesward/buildpack-blood`.
@@ -440,27 +440,27 @@ Source: https://github.com/jamesward/better-cache-action
 
 ### Blood libraries
 
-James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by each other and by rss2mcp, ghskills and blood-cad as `.Git` dependencies (branch `main`, pinned by each user's `package.lock`). Managed weekly (zen-of-projects "Blood Projects").
+James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by each other and by rss2mcp, ghskills and blood-cad as `.Git` dependencies (branch `main`, pinned by each user's `package.lock`). Where Blood has a package of its own for the same thing, the library only adds to it (zen-of-projects "Updating Blood"). Managed weekly (zen-of-projects "Blood Projects").
 
 - blood-testcontainers: Testcontainers for Blood, over Docker's Engine API. Source: https://github.com/jamesward/blood-testcontainers
-- blood-jwt (package `jose`): JWS, JWT and JWK Sets. Source: https://github.com/jamesward/blood-jwt
+- blood-jwt (package `jose`): what Blood's `pkg/jwt` lacks of JWS, JWT and JWK Sets. Source: https://github.com/jamesward/blood-jwt
 - blood-fetch: fetching URLs with SSRF checks and limits, and a TLS 1.2 client for hosts without TLS 1.3. Source: https://github.com/jamesward/blood-fetch
-- blood-html (package `whatwg`, since Blood's own `pkg/html` took `html`): HTML read and written, its text matching jsoup, and templates checked when compiled. Source: https://github.com/jamesward/blood-html
+- blood-html (package `whatwg`): adds to Blood's `pkg/html` a parser, text that matches jsoup's, cleaning, and templates checked when compiled. Source: https://github.com/jamesward/blood-html
 - blood-feed: RSS and Atom parsing, matching Rome. Source: https://github.com/jamesward/blood-feed
-- blood-mcp: an MCP server and client library, conformance-tested. Source: https://github.com/jamesward/blood-mcp
-- blood-githttp (package `githttp`): a read-only client for git's smart HTTP protocol v2, which reads one directory of a commit and nothing else; its `testing/` package serves repositories with `git upload-pack` for tests. Source: https://github.com/jamesward/blood-githttp
+- blood-mcp (package `mcpx`): adds to Blood's `pkg/mcp` and `pkg/jsonrpc` MCP over HTTP with sessions and auth, a client, Apps, Skills and Events, conformance-tested. Source: https://github.com/jamesward/blood-mcp
+- blood-githttp (package `githttp`): adds to Blood's `pkg/git` a read-only client for git's smart HTTP protocol v2, which reads one directory of a commit and nothing else; its `testing/` package serves repositories with `git upload-pack` for tests. Source: https://github.com/jamesward/blood-githttp
 - blood-solid (packages `solid`, `flat`, `stl` and `threemf`): solid modeling for 3D printing, with polygons and the STL and 3MF formats. Source: https://github.com/jamesward/blood-solid
 - bloodletter: a slicer, from STL to G-code, also as WebAssembly for the browser. Source: https://github.com/jamesward/bloodletter
 - bloodstain: source code as highlighted HTML. Source: https://github.com/jamesward/bloodstain
 - blood-open-responses (package `openresponses`): an Open Responses client and server for models of any provider. Source: https://github.com/jamesward/blood-open-responses
-- blood-in-blood (package `inblood`): runs untrusted Blood in the compiler's interpreter, as a Blood package and a WebAssembly module. It builds inside a clone of the compiler's repository, whose release tag `build.sh` pins, and `open.sh` changes private parts of the compiler there, so any release can break it. A build needs about 16 GB of memory. Nothing depends on it but an experiment in blood-cad. Source: https://github.com/jamesward/blood-in-blood
+- blood-in-blood (package `inblood`): runs untrusted Blood in the compiler's interpreter, as a Blood package and a WebAssembly module. It builds inside a clone of the compiler's repository, whose release tag `build.sh` pins, and `open.sh` changes private parts of the compiler there, so any release can break it. A build needs about 16 GB of memory. blood-cad pins a commit of it and builds it into the engine that runs its models. Source: https://github.com/jamesward/blood-in-blood
 
 
 ### Blood programs
 
 rss2mcp and ghskills are in production ("Watched Heroku apps").
 
-- blood-cad: a web app where an AI agent, over MCP or in the page, makes 3D models for printing. A private repo, not deployed. Its tests need Docker and bubblewrap. Source: https://github.com/jamesward/blood-cad
+- blood-cad: a web app where an AI agent, over MCP or in the page, makes 3D models for printing. A private repo, not deployed. Its tests need Docker, and its `setup.sh` builds an engine that takes about 10 minutes and 16 GB. Source: https://github.com/jamesward/blood-cad
 
 
 ### cfn-extras-resource
