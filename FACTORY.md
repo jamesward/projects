@@ -157,7 +157,7 @@ The conventions are zen-of-projects "Node.js Projects". Set up this way: `jamesw
 
 ## Factory Setup: Blood Projects
 
-The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25), `jamesward/rpms` (production, `rpms.jamesward.dev`, 2026-12-27) and the projects in "Blood libraries" and "Blood programs". Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the daily runs do it.
+The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25), `jamesward/rpms` (production, `rpms.jamesward.dev`, 2026-12-27), `jamesward/hey3d` (production, `www.hey3d.dev`, 2026-12-27) and the projects in "Blood libraries" and "Blood programs". Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the daily runs do it.
 
 1. **One-time:** the `JDK25` environment installs lld and the latest `blood` (`jdk25-setup.sh`); `blood` there is a wrapper that runs the version the repo pins, whatever it is, and downloads it on first use (on its own, a newer `blood` refuses pins below its minimum, and won't download for an agent; jamesward/skills#107). Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
 2. **Seed the repo:** the `toolchain:` pin in the root `workspace.blood` or `package.blood`, CI with `setup-blood` reading it, and `AGENTS.md`.
@@ -362,6 +362,7 @@ The apps heroku-ops watches. This table is the source of truth: [`factory-heroku
 | ghskills | jamesward/ghskills | https://ghskills.jamesward.dev | /health |
 | rss2mcp | jamesward/rss2mcp | https://rss2mcp.jamesward.dev | /health |
 | river-permit-management-system | jamesward/rpms | https://rpms.jamesward.dev | /health |
+| hey3d | jamesward/hey3d | https://www.hey3d.dev | /health |
 | cimdapp | jamesward/cimdnow | https://www.cimd.now | / |
 | jev-llm-c4 | jamesward/jev-llm-c4 | https://jev-llm-c4.jamesward.dev | / |
 | login-jamesward-dev | jamesward/login-jamesward-dev | https://login.jamesward.dev | / |
@@ -398,7 +399,7 @@ What each favorited Heroku app runs on (checked 2026-11-02 with `heroku apps:inf
 | `mytoolbook-proxy` | `EffectOrientedProgramming/toolbook` | web Eco ×1 | none | proxy.mytoolbook.ai |
 | `mytoolbook-www` | `EffectOrientedProgramming/toolbook` | web Basic ×1 | logtail:free | www.mytoolbook.ai |
 | `river-permit-management-system` | `jamesward/rpms` | web Eco ×1 (2026-12-27, from its `AGENTS.md`) | heroku-postgresql:essential-0 | rpms.jamesward.dev |
-| `hey3d` | `jamesward/hey3d` | none yet (2026-12-27, not deployed) | heroku-postgresql:essential-0 | none yet |
+| `hey3d` | `jamesward/hey3d` | web Standard-1X ×1 (2026-12-27) | heroku-postgresql:essential-0 | www.hey3d.dev |
 | `rss2mcp` | `jamesward/rss2mcp` | web Basic ×1 | none | rss2mcp.jamesward.dev |
 | `semver-as-a-service` | `jamesward/semver-as-a-service` | web Eco ×1 | none | semver.webjars.org |
 | `skillsjars` | `skillsjars/skillsjars` | web Basic ×1 | heroku-inference:standard | www.skillsjars.com |
@@ -462,9 +463,9 @@ James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by ea
 
 ### Blood programs
 
-rss2mcp, ghskills and rpms are in production ("Watched Heroku apps").
+rss2mcp, ghskills, rpms and hey3d are in production ("Watched Heroku apps").
 
-- hey3d (was blood-cad): a web app for hey3d.dev where an AI agent, over MCP or in the page, makes 3D models for printing. A private repo. It will run on the Heroku app `hey3d`, not deployed yet. Its tests need Docker, and its `setup.sh` builds an engine that takes about 10 minutes and 16 GB. Source: https://github.com/jamesward/hey3d
+- hey3d (was blood-cad): a web app for hey3d.dev where an AI agent, over MCP or in the page, makes 3D models for printing. A private repo. Live at https://www.hey3d.dev/ (Heroku app `hey3d`). Its tests need Docker, and its `setup.sh` builds an engine that takes about 10 minutes and 16 GB. Source: https://github.com/jamesward/hey3d
 
 
 ### cfn-extras-resource
