@@ -157,7 +157,7 @@ The conventions are zen-of-projects "Node.js Projects". Set up this way: `jamesw
 
 ## Factory Setup: Blood Projects
 
-The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25) and the projects in "Blood libraries" and "Blood programs". Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the daily runs do it.
+The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25), `jamesward/rpms` (production, `rpms.jamesward.dev`, 2026-12-27) and the projects in "Blood libraries" and "Blood programs". Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the daily runs do it.
 
 1. **One-time:** the `JDK25` environment installs lld and the latest `blood` (`jdk25-setup.sh`); `blood` there is a wrapper that runs the version the repo pins, whatever it is, and downloads it on first use (on its own, a newer `blood` refuses pins below its minimum, and won't download for an agent; jamesward/skills#107). Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
 2. **Seed the repo:** the `toolchain:` pin in the root `workspace.blood` or `package.blood`, CI with `setup-blood` reading it, and `AGENTS.md`.
@@ -284,6 +284,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/ghskills` | 07:12 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
 | `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
 | `jamesward/blood-cad` | 07:22 |  |
+| `jamesward/rpms` | 07:27 |  |
 
 ### Managed repos (weekly, default)
 
@@ -360,6 +361,7 @@ The apps heroku-ops watches. This table is the source of truth: [`factory-heroku
 | mcp-jamesward | jamesward/mcp | https://mcp.jamesward.com | /health |
 | ghskills | jamesward/ghskills | https://ghskills.jamesward.dev | /health |
 | rss2mcp | jamesward/rss2mcp | https://rss2mcp.jamesward.dev | /health |
+| river-permit-management-system | jamesward/rpms | https://rpms.jamesward.dev | /health |
 | cimdapp | jamesward/cimdnow | https://www.cimd.now | / |
 | jev-llm-c4 | jamesward/jev-llm-c4 | https://jev-llm-c4.jamesward.dev | / |
 | login-jamesward-dev | jamesward/login-jamesward-dev | https://login.jamesward.dev | / |
@@ -395,6 +397,7 @@ What each favorited Heroku app runs on (checked 2026-11-02 with `heroku apps:inf
 | `mytoolbook-mcp` | `EffectOrientedProgramming/toolbook` | web Basic ×1 | logtail:free | mcp.mytoolbook.ai, mcp.effectorientedprogramming.com, mcp.bootifulspringai.com |
 | `mytoolbook-proxy` | `EffectOrientedProgramming/toolbook` | web Eco ×1 | none | proxy.mytoolbook.ai |
 | `mytoolbook-www` | `EffectOrientedProgramming/toolbook` | web Basic ×1 | logtail:free | www.mytoolbook.ai |
+| `river-permit-management-system` | `jamesward/rpms` | web Eco ×1 (2026-12-27, from its `AGENTS.md`) | heroku-postgresql:essential-0 | rpms.jamesward.dev |
 | `rss2mcp` | `jamesward/rss2mcp` | web Basic ×1 | none | rss2mcp.jamesward.dev |
 | `semver-as-a-service` | `jamesward/semver-as-a-service` | web Eco ×1 | none | semver.webjars.org |
 | `skillsjars` | `skillsjars/skillsjars` | web Basic ×1 | heroku-inference:standard | www.skillsjars.com |
@@ -458,7 +461,7 @@ James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by ea
 
 ### Blood programs
 
-rss2mcp and ghskills are in production ("Watched Heroku apps").
+rss2mcp, ghskills and rpms are in production ("Watched Heroku apps").
 
 - blood-cad: a web app where an AI agent, over MCP or in the page, makes 3D models for printing. A private repo, not deployed. Its tests need Docker, and its `setup.sh` builds an engine that takes about 10 minutes and 16 GB. Source: https://github.com/jamesward/blood-cad
 
@@ -675,6 +678,14 @@ Heroku Apps:
 ### Pkl GitHub Actions
 
 Source: https://github.com/jamesward/pklgha
+
+
+### River permits (rpms)
+
+Web app, in Blood, where people propose river trips, join each other's, and get an email when a launch that fits opens on recreation.gov. A private repo. Live at https://rpms.jamesward.dev/. Postgres for the data, Google Workspace for the mail. Its tests need Docker.
+
+Source: https://github.com/jamesward/rpms
+Heroku App: river-permit-management-system
 
 
 ### rss2mcp
