@@ -283,7 +283,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/blood-mcp` | 06:52 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
 | `jamesward/ghskills` | 07:12 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
 | `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
-| `jamesward/blood-cad` | 07:22 | `trig_013LwbQmMZ2F4mihG7vDPXz6` |
+| `jamesward/hey3d` | 07:22 | `trig_013LwbQmMZ2F4mihG7vDPXz6` |
 | `jamesward/rpms` | 07:27 | `trig_01D7E3GzxhNXwr5A26FA8pfm` |
 
 ### Managed repos (weekly, default)
@@ -398,6 +398,7 @@ What each favorited Heroku app runs on (checked 2026-11-02 with `heroku apps:inf
 | `mytoolbook-proxy` | `EffectOrientedProgramming/toolbook` | web Eco ×1 | none | proxy.mytoolbook.ai |
 | `mytoolbook-www` | `EffectOrientedProgramming/toolbook` | web Basic ×1 | logtail:free | www.mytoolbook.ai |
 | `river-permit-management-system` | `jamesward/rpms` | web Eco ×1 (2026-12-27, from its `AGENTS.md`) | heroku-postgresql:essential-0 | rpms.jamesward.dev |
+| `hey3d` | `jamesward/hey3d` | none yet (2026-12-27, not deployed) | heroku-postgresql:essential-0 | none yet |
 | `rss2mcp` | `jamesward/rss2mcp` | web Basic ×1 | none | rss2mcp.jamesward.dev |
 | `semver-as-a-service` | `jamesward/semver-as-a-service` | web Eco ×1 | none | semver.webjars.org |
 | `skillsjars` | `skillsjars/skillsjars` | web Basic ×1 | heroku-inference:standard | www.skillsjars.com |
@@ -443,7 +444,7 @@ Source: https://github.com/jamesward/better-cache-action
 
 ### Blood libraries
 
-James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by each other and by rss2mcp, ghskills and blood-cad as `.Git` dependencies (branch `main`, pinned by each user's `package.lock`). Where Blood has a package of its own for the same thing, the library only adds to it (zen-of-projects "Updating Blood"). Managed daily (zen-of-projects "Blood Projects").
+James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by each other and by rss2mcp, ghskills and hey3d as `.Git` dependencies (branch `main`, pinned by each user's `package.lock`). Where Blood has a package of its own for the same thing, the library only adds to it (zen-of-projects "Updating Blood"). Managed daily (zen-of-projects "Blood Projects").
 
 - blood-testcontainers: Testcontainers for Blood, over Docker's Engine API. Source: https://github.com/jamesward/blood-testcontainers
 - blood-jwt (package `jose`): what Blood's `pkg/jwt` lacks of JWS, JWT and JWK Sets. Source: https://github.com/jamesward/blood-jwt
@@ -456,14 +457,14 @@ James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by ea
 - bloodletter: a slicer, from STL to G-code, also as WebAssembly for the browser. Source: https://github.com/jamesward/bloodletter
 - bloodstain: source code as highlighted HTML. Source: https://github.com/jamesward/bloodstain
 - blood-open-responses (package `openresponses`): an Open Responses client and server for models of any provider. Source: https://github.com/jamesward/blood-open-responses
-- blood-in-blood (package `inblood`): runs untrusted Blood in the compiler's interpreter, as a Blood package and a WebAssembly module. It builds inside a clone of the compiler's repository, whose release tag `build.sh` pins, and `open.sh` changes private parts of the compiler there, so any release can break it. A build needs about 16 GB of memory. blood-cad pins a commit of it and builds it into the engine that runs its models. Source: https://github.com/jamesward/blood-in-blood
+- blood-in-blood (package `inblood`): runs untrusted Blood in the compiler's interpreter, as a Blood package and a WebAssembly module. It builds inside a clone of the compiler's repository, whose release tag `build.sh` pins, and `open.sh` changes private parts of the compiler there, so any release can break it. A build needs about 16 GB of memory. hey3d pins a commit of it and builds it into the engine that runs its models. Source: https://github.com/jamesward/blood-in-blood
 
 
 ### Blood programs
 
 rss2mcp, ghskills and rpms are in production ("Watched Heroku apps").
 
-- blood-cad: a web app where an AI agent, over MCP or in the page, makes 3D models for printing. A private repo, not deployed. Its tests need Docker, and its `setup.sh` builds an engine that takes about 10 minutes and 16 GB. Source: https://github.com/jamesward/blood-cad
+- hey3d (was blood-cad): a web app for hey3d.dev where an AI agent, over MCP or in the page, makes 3D models for printing. A private repo. It will run on the Heroku app `hey3d`, not deployed yet. Its tests need Docker, and its `setup.sh` builds an engine that takes about 10 minutes and 16 GB. Source: https://github.com/jamesward/hey3d
 
 
 ### cfn-extras-resource
