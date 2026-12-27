@@ -157,7 +157,7 @@ The conventions are zen-of-projects "Node.js Projects". Set up this way: `jamesw
 
 ## Factory Setup: Blood Projects
 
-The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25) and the projects in "Blood libraries" and "Blood programs". Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the weekly runs do it.
+The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25) and the projects in "Blood libraries" and "Blood programs". Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the daily runs do it.
 
 1. **One-time:** the `JDK25` environment installs lld and the latest `blood` (`jdk25-setup.sh`); `blood` there is a wrapper that runs the version the repo pins, whatever it is, and downloads it on first use (on its own, a newer `blood` refuses pins below its minimum, and won't download for an agent; jamesward/skills#107). Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
 2. **Seed the repo:** the `toolchain:` pin in the root `workspace.blood` or `package.blood`, CI with `setup-blood` reading it, and `AGENTS.md`.
@@ -252,7 +252,7 @@ heroku-ops serves a read-only MCP server at `<URL>/mcp` (URL in its entry under 
 
 ## Managed Repos & Schedules
 
-Every managed repo has one routine, `<repo name> maintenance`, that runs `.factory/MAINTENANCE.md` on the `JDK25` environment. These tables are the source of truth for which repos are managed and how often their routine runs. **Weekly is the default.** Move a repo to the daily table when it needs closer attention, for example a production service or a repo under active test.
+Every managed repo has one routine, `<repo name> maintenance`, that runs `.factory/MAINTENANCE.md` on the `JDK25` environment. These tables are the source of truth for which repos are managed and how often their routine runs. **Weekly is the default.** Move a repo to the daily table when it needs closer attention, for example a production service or a repo under active test. The Blood projects are daily because Blood releases often. Their times follow their dependencies, libraries first, so that a change reaches the projects that use it the same day.
 
 After editing the tables, run [`factory-routines-sync.py`](factory-routines-sync.py). It reads both tables, fetches each routine by the id in the Routine column (the routines API `list` returns only the first 20 and ignores its cursor), and reports drift:
 - a missing routine (one is created only once the repo's factory files are on its default branch)
@@ -268,6 +268,22 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | Repo | Time (America/Denver) | Routine |
 |---|---|---|
 | `jamesward/ai4jvm` | 09:07 | `trig_01FtHoNd7padgAc6chZwGdGH` |
+| `jamesward/blood-testcontainers` | 05:37 | `trig_018oe9rRrrwVBV4t4nBZy1cG` |
+| `jamesward/blood-html` | 05:42 | `trig_017wZtRXXhwGMrRGgjDAcmNm` |
+| `jamesward/blood-solid` | 05:47 |  |
+| `jamesward/buildpack-blood` | 05:52 | `trig_01DEAGrJ4BcKipmRre94fxSD` |
+| `jamesward/blood-in-blood` | 05:57 |  |
+| `jamesward/blood-jwt` | 06:07 | `trig_01Juj5TmzL59cyhSfeviefZu` |
+| `jamesward/blood-fetch` | 06:12 | `trig_01Lhj8g6LypuNnDb46eynGie` |
+| `jamesward/blood-feed` | 06:17 | `trig_01CEhemh8RJWw2sMuac8LAxb` |
+| `jamesward/blood-open-responses` | 06:22 |  |
+| `jamesward/blood-githttp` | 06:27 | `trig_01FjxFiWy8i4tw1q9QpduS3g` |
+| `jamesward/bloodstain` | 06:32 |  |
+| `jamesward/bloodletter` | 06:37 |  |
+| `jamesward/blood-mcp` | 06:52 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
+| `jamesward/ghskills` | 07:12 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
+| `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
+| `jamesward/blood-cad` | 07:22 |  |
 
 ### Managed repos (weekly, default)
 
@@ -278,7 +294,6 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/hello-zio-bedrock` | Wed | 06:07 | `trig_012ciycBPmMMB7mA1MHFWanu` |
 | `jamesward/hello-zio-http` | Thu | 06:07 | `trig_01SPY7Zw8aARTuQx29xwVyFZ` |
 | `jamesward/hello-zio-mcp` | Fri | 06:07 | `trig_01SeFGuH1odTGC5KyaWJ1oak` |
-| `jamesward/rss2mcp` | Fri | 06:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
 | `jamesward/hello-zio-typesafe-ai` | Mon | 06:17 | `trig_01DSKfoetJzLVFYRkea9PGkK` |
 | `jamesward/jev-llm-c4` | Tue | 06:17 | `trig_01Kk7rN2xfEQZ8Z9RRkMSXzU` |
 | `jamesward/jevlm` | Wed | 06:17 | `trig_014mdtwSnD7rwhc2V4Y5776C` |
@@ -330,21 +345,6 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/tailwind4s` | Wed | 07:47 | `trig_015nPRkHYDKR22kPdYDDwWYH` |
 | `jamesward/kyo-gpui` | Mon | 07:47 | `trig_01XxFrLheVGhq7LZhz3xwBCv` |
 | `jamesward/better-cache-action` | Tue | 07:57 | `trig_01DwqsU3gWRacxDZmhWC9rrD` |
-| `jamesward/blood-testcontainers` | Mon | 07:57 | `trig_018oe9rRrrwVBV4t4nBZy1cG` |
-| `jamesward/blood-jwt` | Wed | 07:57 | `trig_01Juj5TmzL59cyhSfeviefZu` |
-| `jamesward/blood-fetch` | Thu | 07:57 | `trig_01Lhj8g6LypuNnDb46eynGie` |
-| `jamesward/blood-html` | Fri | 07:57 | `trig_017wZtRXXhwGMrRGgjDAcmNm` |
-| `jamesward/blood-feed` | Mon | 08:07 | `trig_01CEhemh8RJWw2sMuac8LAxb` |
-| `jamesward/blood-mcp` | Tue | 08:07 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
-| `jamesward/buildpack-blood` | Wed | 08:07 | `trig_01DEAGrJ4BcKipmRre94fxSD` |
-| `jamesward/blood-githttp` | Thu | 08:07 | `trig_01FjxFiWy8i4tw1q9QpduS3g` |
-| `jamesward/ghskills` | Fri | 08:07 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
-| `jamesward/blood-solid` | Mon | 08:17 |  |
-| `jamesward/bloodstain` | Tue | 08:17 |  |
-| `jamesward/bloodletter` | Wed | 08:17 |  |
-| `jamesward/blood-open-responses` | Thu | 08:17 |  |
-| `jamesward/blood-in-blood` | Thu | 08:27 |  |
-| `jamesward/blood-cad` | Fri | 08:17 |  |
 
 ## Registries & Production Identifiers
 
@@ -440,7 +440,7 @@ Source: https://github.com/jamesward/better-cache-action
 
 ### Blood libraries
 
-James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by each other and by rss2mcp, ghskills and blood-cad as `.Git` dependencies (branch `main`, pinned by each user's `package.lock`). Where Blood has a package of its own for the same thing, the library only adds to it (zen-of-projects "Updating Blood"). Managed weekly (zen-of-projects "Blood Projects").
+James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by each other and by rss2mcp, ghskills and blood-cad as `.Git` dependencies (branch `main`, pinned by each user's `package.lock`). Where Blood has a package of its own for the same thing, the library only adds to it (zen-of-projects "Updating Blood"). Managed daily (zen-of-projects "Blood Projects").
 
 - blood-testcontainers: Testcontainers for Blood, over Docker's Engine API. Source: https://github.com/jamesward/blood-testcontainers
 - blood-jwt (package `jose`): what Blood's `pkg/jwt` lacks of JWS, JWT and JWK Sets. Source: https://github.com/jamesward/blood-jwt
@@ -543,7 +543,7 @@ Source: https://github.com/jamesward/hello-zio-http
 
 ### Heroku Buildpack Blood
 
-Builds Blood apps on Heroku and ships only the executable; rss2mcp uses it. Managed weekly (zen-of-projects "Heroku Buildpack Projects": `bin/` changes need a human, because every app builds with `main`).
+Builds Blood apps on Heroku and ships only the executable; rss2mcp uses it. Managed daily (zen-of-projects "Heroku Buildpack Projects": `bin/` changes need a human, because every app builds with `main`).
 
 Source: https://github.com/jamesward/buildpack-blood
 
