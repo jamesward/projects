@@ -270,20 +270,20 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/ai4jvm` | 09:07 | `trig_01FtHoNd7padgAc6chZwGdGH` |
 | `jamesward/blood-testcontainers` | 05:37 | `trig_018oe9rRrrwVBV4t4nBZy1cG` |
 | `jamesward/blood-html` | 05:42 | `trig_017wZtRXXhwGMrRGgjDAcmNm` |
-| `jamesward/blood-solid` | 05:47 |  |
+| `jamesward/blood-solid` | 05:47 | `trig_01MNom7iH9aY6GpAA6UHTF7r` |
 | `jamesward/buildpack-blood` | 05:52 | `trig_01DEAGrJ4BcKipmRre94fxSD` |
-| `jamesward/blood-in-blood` | 05:57 |  |
+| `jamesward/blood-in-blood` | 05:57 | `trig_019jZFkNw2Kb6dUYfLq8rCF5` |
 | `jamesward/blood-jwt` | 06:07 | `trig_01Juj5TmzL59cyhSfeviefZu` |
 | `jamesward/blood-fetch` | 06:12 | `trig_01Lhj8g6LypuNnDb46eynGie` |
 | `jamesward/blood-feed` | 06:17 | `trig_01CEhemh8RJWw2sMuac8LAxb` |
-| `jamesward/blood-open-responses` | 06:22 |  |
+| `jamesward/blood-open-responses` | 06:22 | `trig_01H2EKJPrDzqyDjboxUzp3jn` |
 | `jamesward/blood-githttp` | 06:27 | `trig_01FjxFiWy8i4tw1q9QpduS3g` |
-| `jamesward/bloodstain` | 06:32 |  |
-| `jamesward/bloodletter` | 06:37 |  |
+| `jamesward/bloodstain` | 06:32 | `trig_01MBdV1b6qAptHCeBGs9DNVk` |
+| `jamesward/bloodletter` | 06:37 | `trig_01Fr1hm9ysCcJJQumYFQpDH2` |
 | `jamesward/blood-mcp` | 06:52 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
 | `jamesward/ghskills` | 07:12 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
 | `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
-| `jamesward/blood-cad` | 07:22 |  |
+| `jamesward/blood-cad` | 07:22 | `trig_013LwbQmMZ2F4mihG7vDPXz6` |
 | `jamesward/rpms` | 07:27 | `trig_01D7E3GzxhNXwr5A26FA8pfm` |
 
 ### Managed repos (weekly, default)
