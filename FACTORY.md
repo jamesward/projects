@@ -273,6 +273,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/blood-solid` | 05:47 | `trig_01MNom7iH9aY6GpAA6UHTF7r` |
 | `jamesward/buildpack-blood` | 05:52 | `trig_01DEAGrJ4BcKipmRre94fxSD` |
 | `jamesward/blood-in-blood` | 05:57 | `trig_019jZFkNw2Kb6dUYfLq8rCF5` |
+| `jamesward/blood-smtp` | 06:02 | `trig_0133qC6taHUHWyjbM3djHevB` |
 | `jamesward/blood-jwt` | 06:07 | `trig_01Juj5TmzL59cyhSfeviefZu` |
 | `jamesward/blood-fetch` | 06:12 | `trig_01Lhj8g6LypuNnDb46eynGie` |
 | `jamesward/blood-feed` | 06:17 | `trig_01CEhemh8RJWw2sMuac8LAxb` |
@@ -457,6 +458,7 @@ James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by ea
 - blood-solid (packages `solid`, `flat`, `stl` and `threemf`): solid modeling for 3D printing, with polygons and the STL and 3MF formats. Source: https://github.com/jamesward/blood-solid
 - bloodletter: a slicer, from STL to G-code, also as WebAssembly for the browser. Source: https://github.com/jamesward/bloodletter
 - bloodstain: source code as highlighted HTML. Source: https://github.com/jamesward/bloodstain
+- blood-smtp (package `smtp`): sending email over SMTP with TLS from the first byte, HTML from blood-html templates, and an outbox. Used by hey3d and rpms. Source: https://github.com/jamesward/blood-smtp
 - blood-open-responses (package `openresponses`): an Open Responses client and server for models of any provider. Source: https://github.com/jamesward/blood-open-responses
 - blood-in-blood (package `inblood`): runs untrusted Blood in the compiler's interpreter, as a Blood package and a WebAssembly module. It builds inside a clone of the compiler's repository, whose release tag `build.sh` pins, and `open.sh` changes private parts of the compiler there, so any release can break it. A build needs about 16 GB of memory. hey3d pins a commit of it and builds it into the engine that runs its models. Source: https://github.com/jamesward/blood-in-blood
 
