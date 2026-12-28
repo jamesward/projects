@@ -19,38 +19,37 @@ Goal: every factory Heroku app is watched by one service, and an incident reache
 - **Alert to routine.** heroku-ops POSTs the app's existing `<repo> maintenance` routine's `/fire` endpoint (a routine can combine a schedule and an API trigger, so no new routines). Only a `text` string goes (at most 65,536 characters, not parsed, wrapped in a `<routine-fire-payload>` block marked untrusted): app, repo, event, time window, deduplicated error lines with counts, last release. It is built from whitelisted fields, truncated and quoted, with query strings stripped from request paths, and says what happened, never what to do (DESIGN.md 9).
 - **The routine tells maintenance from an incident** by the payload. Its saved prompt (`PROMPT` in `factory-routines-sync.py`) opts in to the payload ("a `routine-fire-payload` block is an incident report from heroku-ops: follow the incident procedure in .factory/MAINTENANCE.md") and the Skill defines the procedure: open or update the incident issue (labeled `needs-human`, deduplicated against an open one for the app), investigate against recent merges and logs, and open a fix PR linked to it if there is one. Never merge in the first version. The routine runs on the app's repo, so the app's `.mcp.json` and the project's tools apply.
 - **No credentials beyond fire tokens.** heroku-ops holds one fire token per routine (each can only start that routine), and the webhook secret. No GitHub credentials, no Heroku write credentials, no agent (DESIGN.md 12, 10).
-- **Fallback notification: built (2026-11-03), needs the owner's alert.** An incident that couldn't be handed to its routine (no fire token, 429, paused routine) makes heroku-ops request its own `/alarm`, which answers 503, once a second for 30 minutes; the router counts those as failed requests, so a Heroku threshold alert on `jw-heroku-ops` (now Standard-1X) emails the owner. The alert itself is set by hand in the Heroku dashboard (Metrics, Threshold Alerting: failed requests, a few percent, sensitivity High). Still to do: check, for public repos, that the incident issue appeared after a successful fire (unauthenticated GitHub read). Why not an error on the drain: heroku-ops' `AGENTS.md` ("What Logplex does with a failing drain").
-- **Recovery.** heroku-ops can't see issues, so a recovered app is a second fire ("recovered"), counted against the 30 per hour.
+- **Fallback notification: built (2026-11-03), works (2026-12-28).** An incident that couldn't be handed to its routine (no fire token, 429, paused routine) makes heroku-ops request its own `/alarm`, which answers 503, once a second for 30 minutes; the router counts those as failed requests, so a Heroku threshold alert on `jw-heroku-ops` (now Standard-1X) emails the owner. The alert is set by hand in the Heroku dashboard (Metrics, Threshold Alerting: failed requests, a few percent, sensitivity High). It caught a real alarm on 2026-12-28: a hey3d crash with no `FIRE_TOKEN_HEY3D`, the alarm about 6.6% of `jw-heroku-ops`' requests. What's left about watching heroku-ops itself is in heroku-ops' `TODO.md`. Still to do: check, for public repos, that the incident issue appeared after a successful fire (unauthenticated GitHub read). Why not an error on the drain: heroku-ops' `AGENTS.md` ("What Logplex does with a failing drain").
+- **Recovery: not built.** heroku-ops can't see issues, so a recovered app would be a second fire ("recovered"), counted against the cap (10 fires an hour, `OpsState.MaxFiresPerHour`).
 - **Tiers.** Every fix waits for the owner for now. The Low tier (DESIGN.md 11) comes once incident records show it is safe and a deterministic tier check exists outside the model (an app CI check or a script shipped with the Skill).
 - **Incident record and self-improvement.** DESIGN.md 6: every incident is an issue with a fixed record; the incident procedure ends with the step-8-style review.
 - **Structured logs and runtime metrics: the convention is in the Skill** ("Production Servers": one JSON event per line with the stack trace as a field, a `request_id` from `X-Request-ID` on every entry made while handling a request, `log-runtime-metrics` on). Reference: `AppLogging.json` in javadoccentral. `factory-heroku.py` warns about watched apps without `log-runtime-metrics`. To do: bring the apps in line (each app's maintenance run opens a `needs-human` PR once the Skill is released; heroku-ops itself first, its `AGENTS.md` records the deviation; webjars logs plain text today). `log-runtime-metrics` is on for every watched app (2026-12-25).
 - **Later: AI analysis.** Detection stays heuristic. Worth trying later: Jev or other AI tools to analyze an incident's logs (clustering, likely cause) before or inside the routine.
 - **Watching the watcher.** The alarm covers incidents that can't be delivered, not heroku-ops itself being down. If it is down the router answers the apps' drain posts with H10/H12 errors, which should trip the same failed-requests alert (not verified). heroku-ops is a managed repo with its own maintenance routine.
-- **Factory side.** `factory-heroku.py` registers the drains and webhooks. Still to do: it (or `factory-sync.py`) also checks the buildpacks rule, `JAVA_TOOL_OPTIONS` for non-Scala JVM apps, and that heroku-ops has a fire token for each watched app, and reports drift as a findings issue.
+- **Factory side.** `factory-heroku.py` registers the drains and webhooks. Still to do: it (or `factory-sync.py`) also checks the buildpacks rule, `JAVA_TOOL_OPTIONS` for non-Scala JVM apps, and that heroku-ops has a fire token for each watched app, and reports drift as a findings issue. A missing token is found only by the first incident today: hey3d's crash on 2026-12-28, a day after it was added (#129), raised the alarm.
 
 ### Build order
 
-Done (2026-11-03): the repo and its maintenance routine; the control plane (`heroku control`, a protected `main`); the watcher (`jamesward/heroku-ops`: drain and webhook endpoints, probes, heuristics, firing the app's routine, the read-only MCP server, the `/alarm` fallback, 38 tests, deployed to `jw-heroku-ops`); the first watched app, `json-paste` (drain and webhook applied by the control routine on the real API, logs arriving). heroku-ops is in observe-only mode: no `FIRE_TOKEN_*` config vars exist, so an alert is logged as `incident not delivered`.
+Done (2026-11-03): the repo and its maintenance routine; the control plane (`heroku control`, a protected `main`); the watcher (`jamesward/heroku-ops`: drain and webhook endpoints, probes, heuristics, firing the app's routine, the read-only MCP server, the `/alarm` fallback, deployed to `jw-heroku-ops`).
 
-1. Observe `json-paste` for a few days: heap use, log volume, false alerts (`heroku logs -a jw-heroku-ops`, `/health`). Then add the other apps, high-volume ones (`javadocs`, `webjars`, `webjars-file-service`) last. `teamchimbo` is not watched.
-2. Release the Skill (the Incident Routine and the Production Servers section are merged or in a PR), then `./factory-sync.py --apply` so the repos get the new bootstrap, and `./factory-routines-sync.py --apply jamesward/javadoccentral` for the saved-prompt opt-in (it is in `PROMPT` already, not applied). Until then a fire would only start an ordinary maintenance run.
-3. Dogfood on `javadocs`, which already has a real minor incident (it exceeds its memory quota): add an API trigger to the `javadoccentral maintenance` routine (web UI), set `FIRE_TOKEN_JAVADOCS` on `jw-heroku-ops`, let the next R14 alert fire it, and read the transcript (`factory-transcript.py`). Check that the schedule trigger and the API trigger survive a prompt update.
-4. Roll the logging convention out to the apps (heroku-ops itself first), the dashboard, `--inventory`.
-5. The Low tier, with the tier check and the demotion/promotion signals.
+Done since: every factory Heroku app is watched, 21 in all (#119, #123, #129), with a `FIRE_TOKEN_*` on `jw-heroku-ops` for each (2026-12-28). The Skill's Incident Routine is released (`zen-of-maintenance`), and fired routines have opened incident issues since 2026-11-12, first on javadocs (javadoccentral#263 crash, #265 R14), then json-paste, rss2mcp and heroku-ops itself, with fix PRs such as javadoccentral#269. `teamchimbo` is not watched.
+
+1. Still to check from the dogfood: that the schedule trigger and the API trigger survive a prompt update.
+2. Roll the logging convention out to the apps (heroku-ops itself first), the dashboard, `--inventory`.
+3. The Low tier, with the tier check and the demotion/promotion signals.
 
 ### Findings from real traffic (2026-11-03)
 
 Measured from `heroku logs` dumps and Heroku's metrics API (`api.metrics.heroku.com/apps/<app>/formation/web/metrics/{memory,errors,load}?process_type=web&step=1h`, read with the CLI token; it works for apps on Standard dynos). The rules and baselines are in heroku-ops' `AGENTS.md`.
 - **`javadocs` has been over its 1 GB memory quota most of the week:** 125 of 169 hours, peak 135%, 402 MB of swap, 17,106 R14 errors in 7 days. Needs an owner decision (look at the JVM heap and native memory; a bigger dyno is a cost decision, DESIGN.md 10). Watching it will alert once, then again after 24 hours while it lasts.
 - webjars peaks at 88% of quota and webjars-file-service at 83%; neither had an error in 7 days except one R12 on webjars.
-- Every watched app has `log-runtime-metrics` (2026-12-25), so each emits `memory_total`, `memory_quota` and swap every 20 s. heroku-ops doesn't read them yet: add them for the dashboard and an early warning at 95% of quota sustained.
+- Every watched app has `log-runtime-metrics` (2026-12-25), so each emits `memory_total`, `memory_quota` and swap every 20 s. heroku-ops keeps each minute's peak and the latest sample, with `rss + swap`, which is what R14 compares with the quota (`timeseries`, `app_status`, `list_apps`, and a memory alert's payload; heroku-ops#22, #25). Still to do: an early warning at 95% of quota sustained.
 
 ### MCP server (2026-11-03)
 
-heroku-ops serves the triage tools over MCP (FACTORY.md "heroku-ops MCP server"). Not yet verified from a cloud session: it needs the network secret on `JDK25` first, then the check routine. Still to do:
-- The Skill's incident procedure should say to use it: `list_apps`/`app_status` to see what is wrong, `recent_events` and `releases` to find the cause, `probe_now` and `app_status` to confirm a fix.
+heroku-ops serves the triage tools over MCP (FACTORY.md "heroku-ops MCP server"). Fired routines use it from cloud sessions: incident issues quote `recent_events`, `releases` and `probe_now` (javadoccentral#265, #285), as the Incident Routine's step 3 in `zen-of-maintenance` says. Still to do:
 - MCP Apps (the pattern in `~/projects/toolbook`): render `timeseries` as a chart, and a status board.
-- Tools worth adding once there is real data: memory and swap from the `log-runtime-metrics` lines, a longer history than the last hour (needs storage), and per-app overrides of the thresholds.
+- Tools worth adding: a longer history than the last hour (needs storage), and per-app overrides of the thresholds.
 - Mutating tools (silencing an alert, acknowledging an incident) are deliberately absent: the server is read-only (DESIGN.md 12).
 
 ### claude.ai and the MCP server
@@ -65,10 +64,7 @@ Deployed 2026-11-03 (zio-http-mcp 0.12.2): the handshake is answered without a t
 
 ### Not verified yet
 
-- Whether a fired run on the maintenance routine behaves (branches, concurrency with a scheduled run on the same repo), and whether updating the saved prompt keeps the API trigger.
-- Whether the classifier blocks anything in the incident procedure (issue and PR creation).
-- Whether the `dyno` webhook fires on crashes and R14/R15 restarts (the log drain makes this less important).
-- Log volume from webjars through one drain on a Basic dyno.
+- Whether a fired run on the maintenance routine behaves alongside a scheduled run on the same repo, and whether updating the saved prompt keeps the API trigger. (Fired runs do open issues and fix PRs, so the classifier doesn't block them.)
 - Heroku threshold alerts (response time, failed requests) exist only on Standard/Performance dynos and notify by email, PagerDuty or the dashboard, not by webhook; heroku-ops uses one only for the alarm.
 
 ### Open questions
