@@ -9,6 +9,8 @@
     ./factory-sync.py owner/repo ...   # limit to these repos
     ./factory-sync.py --digest         # only list open items that need the owner (see below); Mondays also last week's numbers
     ./factory-sync.py --digest --weekly  # the last week's numbers any day
+    ./factory-sync.py --blood          # write blood-projects/ (gitignored): a directory to start a session in that
+                                       # works across all the Blood repos, with the order to update them in
 
 Managed repos are the ones in FACTORY.md's schedule tables. For each, the default branch is
 compared with the canonical factory files:
@@ -59,8 +61,9 @@ It never triggers a routine.
 
 A full run (no owner/repo arguments) then checks findings: GitHub settings that differ
 (factory-github-settings.py's check, which includes Dependabot alerts being on), repos the sync
-failed on, "Factory sync:" PRs open more than 7 days, a skills server that isn't on main, and a Blood repo
-whose toolchain pin isn't a Blood release. With --apply it keeps one needs-human issue per finding in
+failed on, "Factory sync:" PRs open more than 7 days, a skills server that isn't on main, a Blood repo
+whose toolchain pin isn't a Blood release, and a Blood repo whose daily routine runs before a Blood repo it uses
+(factory_blood.py). With --apply it keeps one needs-human issue per finding in
 jamesward/projects (opened, updated, and closed once the finding is gone; left open when the run
 couldn't check it); without --apply it prints what it would do.
 
@@ -87,6 +90,7 @@ from zoneinfo import ZoneInfo
 HERE = Path(__file__).resolve().parent
 FACTORY = HERE / "FACTORY.md"
 sys.path.insert(0, str(HERE))
+import factory_blood  # noqa: E402
 import factory_sbta  # noqa: E402
 
 # sbt repos whose launcher and MCP setup the factory doesn't touch: sbta builds its own
@@ -377,6 +381,17 @@ def blood_versions():
 
 # Blood repos whose toolchain pin isn't a Blood release: {repo: pin}, for the findings.
 BLOOD_PIN_UNKNOWN = {}
+# The Blood repos this run synced: {repo: factory_blood.git_deps(...)}, for the schedule-order finding.
+BLOOD_DEPS = {}
+
+
+def is_blood(repo, d):
+    return repo in BLOOD_PINS or any((Path(d) / f).exists() for f in ("package.blood", "workspace.blood"))
+
+
+def latest_blood():
+    versions = blood_versions()
+    return max(versions, key=lambda v: tuple(map(int, v.split(".")))) if versions else None
 
 
 def blood_skill_url(repo, d):
@@ -457,7 +472,7 @@ def desired_files(repo, d, boot):
     changes = []
     kind = "sbt" if (d / "build.sbt").exists() else (
         "jvm" if any((d / f).exists() for f in ("pom.xml", "build.gradle.kts", "build.gradle")) else (
-        "blood" if repo in BLOOD_PINS or any((d / f).exists() for f in ("package.blood", "workspace.blood")) else (
+        "blood" if is_blood(repo, d) else (
         "node" if (d / "package.json").exists() else (
         "buildpack" if (d / "bin/compile").exists() and (d / "bin/detect").exists() else (
         # A GitHub Action repo (better-cache-action): no build of its own, sbt and Maven test fixtures.
@@ -959,6 +974,17 @@ def findings(repos, failures, sync_prs):
             f"These Blood repos pin a toolchain with no `vX.Y.Z` tag in `{BLOOD_REPO}`, so the sync left their "
             "`blood-skill` MCP server alone:\n\n" + "\n".join(f"- {r}: `{v}`" for r, v in sorted(BLOOD_PIN_UNKNOWN.items())) +
             "\n\nPin a release (zen-of-projects \"Blood Projects\"); the next sync then sets the URL.")
+    # Every Blood repo has to have been read for the order to be known.
+    if not failures:
+        checked.add("blood-order")
+    problems = factory_blood.order_problems({r: set(ds) for r, ds in factory_blood.graph(BLOOD_DEPS).items()},
+                                            factory_blood.schedule(FACTORY.read_text()))
+    if problems:
+        found["blood-order"] = (
+            "Factory: a Blood routine runs before a Blood repo it uses",
+            "A Blood repo locks the `main` of the Blood repos it uses, so it gets their fixes only after their routine "
+            "has run. These run in the wrong order in FACTORY.md's daily table:\n\n" + "\n".join(problems) +
+            "\n\nMove the times (`./factory-sync.py --blood` prints the order), then run `./factory-routines-sync.py --apply`.")
     f, complete = skills_server_finding()
     add(f, complete, "skills-server")
     f, complete = settings_finding()
@@ -1098,6 +1124,42 @@ def digest_and_weekly(repos):
         weekly(repos)
 
 
+def blood_dir(repos):
+    """Write blood-projects/ from shallow clones of the managed Blood repos' default branches."""
+    def root(repo):
+        names = {e["name"] for e in gh(f"repos/{repo}/contents/", check=False) or []}
+        return repo in BLOOD_PINS or bool(names & {"package.blood", "workspace.blood"})
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        blood = [r for r, yes in zip(repos, pool.map(root, repos)) if yes]
+    latest = latest_blood()
+    if not latest:
+        sys.exit(f"couldn't read the release tags of {BLOOD_REPO}")
+    work = Path(tempfile.mkdtemp(prefix="factory-blood-"))
+    raw, pins, where = {}, {}, {}
+    try:
+        def read(repo):
+            d = work / repo.replace("/", "__")
+            clone(repo, gh(f"repos/{repo}")["default_branch"], d)
+            return repo, factory_blood.git_deps(repo, d), toolchain_pin(repo, d)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            for repo, ds, pin in pool.map(read, blood):
+                raw[repo], pins[repo] = ds, pin
+                local = HERE.parent / repo.split("/")[1]
+                where[repo] = local if (local / ".git").exists() else None
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    g = factory_blood.graph(raw)
+    written = factory_blood.write_dir(HERE, g, pins, where, latest, f"{SKILLS_URL}/",
+                                      f"{GHSKILLS}/{BLOOD_REPO}/v{latest}", dt.date.today().isoformat())
+    print(f"Wrote {len(written)} files in {HERE / factory_blood.DIR_NAME} for {len(g)} Blood repos (newest Blood v{latest}).")
+    for n, wave in enumerate(factory_blood.waves({r: set(ds) for r, ds in g.items()}), 1):
+        print(f"  wave {n}: {', '.join(r.split('/')[1] for r in wave)}")
+    for line in factory_blood.order_problems({r: set(ds) for r, ds in g.items()}, factory_blood.schedule(FACTORY.read_text())):
+        print("  schedule:" + line[1:])
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     apply = "--apply" in sys.argv
@@ -1108,6 +1170,9 @@ def main():
         return
     if "--digest" in sys.argv:
         digest_and_weekly(repos)
+        return
+    if "--blood" in sys.argv:
+        blood_dir(repos)
         return
     if args:
         unknown = set(args) - set(repos)
@@ -1149,6 +1214,8 @@ def main():
                 ensure_slugignore(Path(d), changes)  # after the LICENSE, which it lists
             if kind == "sbt" and repo not in SBT_KEEP_LAUNCHER:
                 agents_stale[repo] = factory_sbta.agents_leftovers(d)
+            if kind == "blood":
+                BLOOD_DEPS[repo] = factory_blood.git_deps(repo, d)
             label = ensure_label(repo, apply)
             if not changes:
                 print(f"=  {repo} ({kind}): in sync{'; ' + '; '.join(label) if label else ''}"
