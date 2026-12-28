@@ -1145,7 +1145,8 @@ def main():
             clone(repo, default, d)
             kind, changes = desired(repo, d, boot)
             ensure_license(repo, d, info, changes)
-            ensure_slugignore(Path(d), changes)  # after the LICENSE, which it lists
+            if kind == "site":  # a Heroku app's .slugignore is the app's own business
+                ensure_slugignore(Path(d), changes)  # after the LICENSE, which it lists
             if kind == "sbt" and repo not in SBT_KEEP_LAUNCHER:
                 agents_stale[repo] = factory_sbta.agents_leftovers(d)
             label = ensure_label(repo, apply)
