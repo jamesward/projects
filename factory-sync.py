@@ -34,6 +34,8 @@ compared with the canonical factory files:
   LICENSE                    Apache 2.0 (this repo's LICENSE) in public repos that have no license file, except forks and
                              repos whose build or README declares another license: their maintenance routine adds
                              that one (zen-of-projects "License"). An existing license is never changed
+  .slugignore                in site repos that have one: lists the factory-owned files, which a deploy would otherwise
+                             publish; other lines kept
   .github/dependabot.yml     must not exist
   .factory/skills/<skill>/SKILL.md  removed once jamesward/skills main has had that exact version of that Skill (a stale test copy)
   line endings               files stored as their .gitattributes say (no diff in a fresh clone)
@@ -418,6 +420,23 @@ def ensure_license(repo, d, info, changes):
         return
     (d / "LICENSE").write_text((HERE / "LICENSE").read_text())
     changes.append("LICENSE: Apache 2.0, the default for public repos (zen-of-projects \"License\")")
+
+
+# What the sync (or a routine) adds to a site's repo that isn't part of the site.
+NON_SITE = {".mcp.json": ".mcp.json", ".kiro": ".kiro/*", ".claude": ".claude/*", ".factory": ".factory/*", "LICENSE": "LICENSE"}
+
+
+def ensure_slugignore(d, changes):
+    """A site's deploy publishes every file .slugignore doesn't list, so list the factory's files there."""
+    p = d / ".slugignore"
+    if not p.exists():
+        return
+    text = p.read_text()
+    listed = {l.strip() for l in text.splitlines()}
+    missing = [pattern for path, pattern in NON_SITE.items() if (d / path).exists() and pattern not in listed]
+    if missing:
+        p.write_text(text + ("" if not text or text.endswith("\n") else "\n") + "\n".join(missing) + "\n")
+        changes.append(f".slugignore: keep {', '.join(missing)} off the site")
 
 
 def desired(repo, d, boot):
@@ -1126,6 +1145,8 @@ def main():
             clone(repo, default, d)
             kind, changes = desired(repo, d, boot)
             ensure_license(repo, d, info, changes)
+            if kind == "site":  # a Heroku app's .slugignore is the app's own business
+                ensure_slugignore(Path(d), changes)  # after the LICENSE, which it lists
             if kind == "sbt" and repo not in SBT_KEEP_LAUNCHER:
                 agents_stale[repo] = factory_sbta.agents_leftovers(d)
             label = ensure_label(repo, apply)
