@@ -164,6 +164,8 @@ The conventions are zen-of-projects "Blood Projects". Set up this way: `jameswar
 3. **Factory files:** `factory-sync.py` treats a repo with `package.blood` or `workspace.blood` as `blood`: `MAINTENANCE.md`, the `skills` server, and the `blood-skill` server with the blood Skill at the pinned version. A Blood repo without a root manifest needs an entry in its `BLOOD_PINS`, which says what file pins the version (`jamesward/blood-in-blood`).
 4. **GitHub access and routine:** the same as for sbt projects. Heroku servers use `jamesward/buildpack-blood`.
 
+**Working across all of them** (for example "upgrade all my Blood projects to the latest"): run `./factory-sync.py --blood`, then start the session in `blood-projects/`. It writes that directory (gitignored) from the managed Blood repos' default branches: the `skills` server and `blood-skill` at the newest Blood release, and an `AGENTS.md` that lists each repo's local checkout, pin and the Blood repos it uses, in waves (`factory_blood.py`). Run it again before each such session. A dependency that isn't in a manifest goes in `factory_blood.EXTRA_DEPS` (hey3d's engine clones blood-in-blood).
+
 ## Factory Setup: Websites (draft)
 
 The guidance is the `zen-of-websites` Skill, plus zen-of-maintenance for the rolling PR, merging and steps 8 and 9, and zen-of-projects for the conventions. Their routine reads the Skills from the `skills` MCP server, like every repo; it's their only MCP server. Their `.factory/MAINTENANCE.md` is written by hand, except the paragraphs it copies from the bootstrap: `factory-sync.py` (`CUSTOM_MAINTENANCE`) keeps those current, matching each by its first line, so a bootstrap edit that changes a paragraph's first line needs the site files updated by hand. Sites set up this way: `jamesward/ai4jvm` (daily) and `MindviewLLC/podcast` (happypathprogramming.com, weekly, routine `podcast maintenance`; the local clone is `~/projects/happypathprogramming`; its regeneration rules live in its `AGENTS.md` and `.scripts/`). For Lighthouse, a site routine uses the image's Chromium (`/opt/pw-browsers/chromium`) and stops its local server with `kill "$SERVER"`, not `pkill`, which the classifier denies.
@@ -192,6 +194,7 @@ The guidance is the `zen-of-websites` Skill, plus zen-of-maintenance for the rol
 - `stale-sync-prs`: `Factory sync:` PRs open more than 7 days, so the repos' maintenance runs aren't merging them.
 - `skills-server`: https://mcp.jamesward.com serves an older `jamesward/skills` commit than `main`, either because it can't serve a Skill there (fix or revert it) or because its polling fails (its log says why).
 - `blood-skill`: a Blood repo's `toolchain:` pin has no `vX.Y.Z` tag in `anomalyco/blood`, so the sync left its `blood-skill` server alone. Pin a release.
+- `blood-order`: a Blood repo's daily routine runs at the same time as, or before, a Blood repo it uses, or that repo isn't in the daily table. Move the times in "Managed repos (updated daily)".
 
 **Red CI goes to the repo, not here.** The same run checks the latest commit on each managed repo's default branch. When its checks failed, the run keeps one issue open in that repo, titled `CI is failing on <branch>` and labeled `ci-red` (not `needs-human`), so the repo's next maintenance run fixes it first (zen-of-maintenance step 9); it closes the issue with a comment once the branch is green. Checks still running, none at all, or an unreadable repo leave an open issue as it is. The "## Red CI" section of the output lists them.
 
@@ -272,7 +275,6 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/blood-html` | 05:42 | `trig_017wZtRXXhwGMrRGgjDAcmNm` |
 | `jamesward/blood-solid` | 05:47 | `trig_01MNom7iH9aY6GpAA6UHTF7r` |
 | `jamesward/buildpack-blood` | 05:52 | `trig_01DEAGrJ4BcKipmRre94fxSD` |
-| `jamesward/blood-in-blood` | 05:57 | `trig_019jZFkNw2Kb6dUYfLq8rCF5` |
 | `jamesward/blood-smtp` | 06:02 | `trig_0133qC6taHUHWyjbM3djHevB` |
 | `jamesward/blood-jwt` | 06:07 | `trig_01Juj5TmzL59cyhSfeviefZu` |
 | `jamesward/blood-fetch` | 06:12 | `trig_01Lhj8g6LypuNnDb46eynGie` |
@@ -281,6 +283,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/blood-githttp` | 06:27 | `trig_01FjxFiWy8i4tw1q9QpduS3g` |
 | `jamesward/bloodstain` | 06:32 | `trig_01MBdV1b6qAptHCeBGs9DNVk` |
 | `jamesward/bloodletter` | 06:37 | `trig_01Fr1hm9ysCcJJQumYFQpDH2` |
+| `jamesward/blood-in-blood` | 06:42 | `trig_019jZFkNw2Kb6dUYfLq8rCF5` |
 | `jamesward/blood-mcp` | 06:52 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
 | `jamesward/ghskills` | 07:12 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
 | `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
