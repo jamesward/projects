@@ -3,9 +3,9 @@
   "resolvedDependencies": {
     "package://pkg.pkl-lang.org/github.com/jamesward/cfn-pkl-extras/cfn-pkl-extras@0": {
       "type": "remote",
-      "uri": "projectpackage://pkg.pkl-lang.org/github.com/jamesward/cfn-pkl-extras/cfn-pkl-extras@0.2.16",
+      "uri": "projectpackage://pkg.pkl-lang.org/github.com/jamesward/cfn-pkl-extras/cfn-pkl-extras@0.2.17",
       "checksums": {
-        "sha256": "54c0e1379a0d430a4289beccdde6c6f6af3f76c64c6b10486a9da9f6ca099f21"
+        "sha256": "f6ff250f0da960805a1444a14d04a312cb68e1123179c1b24732e74e0a3dfeb6"
       }
     },
     "package://pkg.pkl-lang.org/github.com/aws-cloudformation/cloudformation-pkl/cloudformation@0": {
