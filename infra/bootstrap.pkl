@@ -24,12 +24,18 @@ local function sub(s: String): Mapping = cloudformation.Sub(s)
 
 Description = "bootstrap: Git sync for each stack that deploys from a repository, and the roles it deploys as"
 
+// The repository links stay outside this stack: importing them failed (2026-12-31), as CloudFormation's handler for
+// AWS::CodeStarConnections::RepositoryLink answered "Internal Failure" when it updated riverofblood's after tagging it. A link holds
+// only the connection, which is approved in the console anyway. bootstrap-import.py finds each one's id.
+local stacks = List("domains", "cfn-extras-resource", "riverofblood")
+local function linkOf(stack: String): String = "\(gitsync.idOf(stack))LinkId"
+
 Parameters {
-  for (owner in List("jamesward", "MindviewLLC")) {
-    [gitsync.connectionOf(owner)] {
+  for (stack in stacks) {
+    [linkOf(stack)] {
       Type = "String"
-      AllowedPattern = "arn:aws:(codeconnections|codestar-connections):.+"
-      Description = "The CodeConnections connection to the GitHub account \(owner)"
+      AllowedPattern = "[0-9a-f-]{36}"
+      Description = "The repository link that Git sync deploys the \(stack) stack from"
     }
   }
 }
@@ -37,8 +43,9 @@ Parameters {
 Resources {
   // ---- domains (jamesward/domains): domains, DNS and static sites, from domains.pkl.
 
-  ["DomainsLink"] = gitsync.link("jamesward", "domains")
-  ["DomainsSync"] = gitsync.sync("domains", "domains-deploy.yaml", "DomainsSyncRole", "ANY_CHANGE")
+  ["DomainsSync"] = (gitsync.sync("domains", "domains-deploy.yaml", "DomainsSyncRole", "ANY_CHANGE")) {
+    RepositoryLinkId = cloudformation.Ref(linkOf("domains"))
+  }
   ["DomainsSyncRole"] = gitsync.consoleRole("github-jamesward-sync")
   ["DomainsSyncPolicy"] = gitsync.consolePolicy("github-jamesward-sync", "domains", "DomainsSyncRole")
   when (!importing) {
@@ -307,8 +314,9 @@ Resources {
 
   // ---- cfn-extras-resource (jamesward/cfn-extras-resource): its release bucket, CodeBuild project and connection lookup.
 
-  ["CfnExtrasResourceLink"] = gitsync.link("jamesward", "cfn-extras-resource")
-  ["CfnExtrasResourceSync"] = gitsync.sync("cfn-extras-resource", "infra/deploy.yaml", "CfnExtrasResourceSyncRole", "ANY_CHANGE")
+  ["CfnExtrasResourceSync"] = (gitsync.sync("cfn-extras-resource", "infra/deploy.yaml", "CfnExtrasResourceSyncRole", "ANY_CHANGE")) {
+    RepositoryLinkId = cloudformation.Ref(linkOf("cfn-extras-resource"))
+  }
   ["CfnExtrasResourceSyncRole"] = gitsync.consoleRole("cfn-extras-resource-role")
   ["CfnExtrasResourceSyncPolicy"] = gitsync.consolePolicy("cfn-extras-resource-role", "cfn-extras-resource", "CfnExtrasResourceSyncRole")
   when (!importing) {
@@ -510,8 +518,9 @@ Resources {
   // One role is both Git sync's and the stack's. Whoever can push to `main` writes the server user's policy, so the role makes and changes
   // the user only with RiverofbloodServerBoundary, and can't take it off: the server's key can do no more than the boundary allows.
 
-  ["RiverofbloodLink"] = gitsync.link("MindviewLLC", "riverofblood")
-  ["RiverofbloodSync"] = gitsync.sync("riverofblood", "infra/riverofblood-deploy.yaml", "RiverofbloodDeployRole", "FILE_CHANGE")
+  ["RiverofbloodSync"] = (gitsync.sync("riverofblood", "infra/riverofblood-deploy.yaml", "RiverofbloodDeployRole", "FILE_CHANGE")) {
+    RepositoryLinkId = cloudformation.Ref(linkOf("riverofblood"))
+  }
   when (!importing) {
     // The most that the server's access key can do, whatever its user's own policy says: what riverofblood.pkl gives it, on the bucket's
     // objects. riverofblood.pkl names it.

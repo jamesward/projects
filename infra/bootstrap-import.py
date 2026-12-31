@@ -2,7 +2,7 @@
 """Prepares the import of what Git sync already uses into the `bootstrap` stack, and changes nothing on AWS.
 
 It makes the import template (`pkl eval -p step=import bootstrap.pkl`), checks that each resource in it is what's on AWS now (roles,
-their policies, repository links, sync configurations), and writes the files that `aws cloudformation create-change-set
+their policies, sync configurations), and writes the files that `aws cloudformation create-change-set
 --change-set-type IMPORT` takes. It exits 1 at the first resource that differs: importing that template would leave the stack drifted,
 and its first update would change what nobody meant to change. Then it prints the commands to run, which the owner runs
 (FACTORY.md "AWS bootstrap stack").
@@ -24,12 +24,6 @@ def aws(*args):
     return json.loads(subprocess.check_output(["aws", *args, "--output", "json", "--region", REGION]))
 
 
-def connection_parameter(owner):
-    # gitsync.connectionOf: Pkl's capitalize() changes only the first letter.
-    o = owner.replace("-", "")
-    return o[:1].upper() + o[1:] + "Connection"
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default="/tmp/bootstrap-import", help="where to write the template and the import files")
@@ -40,13 +34,22 @@ def main():
     t = json.loads(template)
     resources = t["Resources"]
     account = aws("sts", "get-caller-identity")["Account"]
-    links = {(l["OwnerId"], l["RepositoryName"]): l for l in aws("codeconnections", "list-repository-links")["RepositoryLinks"]}
+    # The repository links stay outside the stack (bootstrap.pkl says why): each `<Stack>LinkId` parameter is the link whose sync
+    # configuration deploys that stack.
+    syncs = {}
+    for link in aws("codeconnections", "list-repository-links")["RepositoryLinks"]:
+        for c in aws("codeconnections", "list-sync-configurations", "--repository-link-id", link["RepositoryLinkId"],
+                     "--sync-type", "CFN_STACK_SYNC")["SyncConfigurations"]:
+            syncs[c["ResourceName"]] = c
     params = {}
-    for name in t.get("Parameters", {}):
-        arns = {l["ConnectionArn"] for (owner, _), l in links.items() if connection_parameter(owner) == name}
-        if len(arns) != 1:
-            sys.exit(f"{name}: {len(arns)} connections among the repository links, not 1")
-        params[name] = arns.pop()
+    for r in t["Resources"].values():
+        if r["Type"] == "AWS::CodeStarConnections::SyncConfiguration":
+            stack = r["Properties"]["ResourceName"]
+            if stack not in syncs:
+                sys.exit(f"no sync configuration deploys {stack}")
+            params[r["Properties"]["RepositoryLinkId"]["Ref"]] = syncs[stack]["RepositoryLinkId"]
+    if set(params) != set(t.get("Parameters", {})):
+        sys.exit(f"parameters {sorted(t.get('Parameters', {}))}, but sync configurations name {sorted(params)}")
 
     def resolve(x):
         if isinstance(x, dict):
@@ -110,22 +113,10 @@ def main():
             check(f"{key} document", p["PolicyDocument"], doc)
             check(f"{key} description", p.get("Description", ""), live.get("Description", ""))
             to_import.append((key, kind, {"PolicyArn": arn}))
-        elif kind == "AWS::CodeStarConnections::RepositoryLink":
-            link = links.get((p["OwnerId"], p["RepositoryName"]))
-            if link is None:
-                sys.exit(f"{key}: no repository link for {p['OwnerId']}/{p['RepositoryName']}")
-            check(f"{key} connection", p["ConnectionArn"], link["ConnectionArn"])
-            to_import.append((key, kind, {"RepositoryLinkArn": link["RepositoryLinkArn"]}))
         elif kind == "AWS::CodeStarConnections::SyncConfiguration":
-            lp = resolve(resources[p["RepositoryLinkId"]["Fn::GetAtt"][0]]["Properties"])
-            link = links[(lp["OwnerId"], lp["RepositoryName"])]
-            found = [s for s in aws("codeconnections", "list-sync-configurations", "--repository-link-id", link["RepositoryLinkId"],
-                                    "--sync-type", p["SyncType"])["SyncConfigurations"] if s["ResourceName"] == p["ResourceName"]]
-            if len(found) != 1:
-                sys.exit(f"{key}: {len(found)} sync configurations for {p['ResourceName']}, not 1")
-            s = found[0]
+            s = syncs[p["ResourceName"]]
             role = resolve(resources[p["RoleArn"]["Fn::GetAtt"][0]]["Properties"])
-            settings = ["Branch", "ConfigFile", "TriggerResourceUpdateOn", "PublishDeploymentStatus"]
+            settings = ["Branch", "ConfigFile", "TriggerResourceUpdateOn", "PublishDeploymentStatus", "RepositoryLinkId"]
             check(f"{key} settings", [p[k] for k in settings] + [role_arn(role)], [s[k] for k in settings] + [s["RoleArn"]])
             to_import.append((key, kind, {"ResourceName": p["ResourceName"], "SyncType": p["SyncType"]}))
         else:

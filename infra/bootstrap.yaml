@@ -1,24 +1,19 @@
 Description: 'bootstrap: Git sync for each stack that deploys from a repository, and the roles it deploys as'
 AWSTemplateFormatVersion: 2010-09-09
 Parameters:
-  JameswardConnection:
+  DomainsLinkId:
     Type: String
-    Description: The CodeConnections connection to the GitHub account jamesward
-    AllowedPattern: arn:aws:(codeconnections|codestar-connections):.+
-  MindviewLLCConnection:
+    Description: The repository link that Git sync deploys the domains stack from
+    AllowedPattern: '[0-9a-f-]{36}'
+  CfnExtrasResourceLinkId:
     Type: String
-    Description: The CodeConnections connection to the GitHub account MindviewLLC
-    AllowedPattern: arn:aws:(codeconnections|codestar-connections):.+
+    Description: The repository link that Git sync deploys the cfn-extras-resource stack from
+    AllowedPattern: '[0-9a-f-]{36}'
+  RiverofbloodLinkId:
+    Type: String
+    Description: The repository link that Git sync deploys the riverofblood stack from
+    AllowedPattern: '[0-9a-f-]{36}'
 Resources:
-  DomainsLink:
-    Type: AWS::CodeStarConnections::RepositoryLink
-    Properties:
-      ConnectionArn:
-        Ref: JameswardConnection
-      OwnerId: jamesward
-      RepositoryName: domains
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
   DomainsSync:
     Type: AWS::CodeStarConnections::SyncConfiguration
     Properties:
@@ -26,9 +21,7 @@ Resources:
       ConfigFile: domains-deploy.yaml
       PublishDeploymentStatus: ENABLED
       RepositoryLinkId:
-        Fn::GetAtt:
-        - DomainsLink
-        - RepositoryLinkId
+        Ref: DomainsLinkId
       ResourceName: domains
       RoleArn:
         Fn::GetAtt:
@@ -361,15 +354,6 @@ Resources:
       RoleName: gitsync-domains
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
-  CfnExtrasResourceLink:
-    Type: AWS::CodeStarConnections::RepositoryLink
-    Properties:
-      ConnectionArn:
-        Ref: JameswardConnection
-      OwnerId: jamesward
-      RepositoryName: cfn-extras-resource
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
   CfnExtrasResourceSync:
     Type: AWS::CodeStarConnections::SyncConfiguration
     Properties:
@@ -377,9 +361,7 @@ Resources:
       ConfigFile: infra/deploy.yaml
       PublishDeploymentStatus: ENABLED
       RepositoryLinkId:
-        Fn::GetAtt:
-        - CfnExtrasResourceLink
-        - RepositoryLinkId
+        Ref: CfnExtrasResourceLinkId
       ResourceName: cfn-extras-resource
       RoleArn:
         Fn::GetAtt:
@@ -616,15 +598,6 @@ Resources:
       RoleName: cfn-extras-resource-git-sync
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
-  RiverofbloodLink:
-    Type: AWS::CodeStarConnections::RepositoryLink
-    Properties:
-      ConnectionArn:
-        Ref: MindviewLLCConnection
-      OwnerId: MindviewLLC
-      RepositoryName: riverofblood
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
   RiverofbloodSync:
     Type: AWS::CodeStarConnections::SyncConfiguration
     Properties:
@@ -632,9 +605,7 @@ Resources:
       ConfigFile: infra/riverofblood-deploy.yaml
       PublishDeploymentStatus: ENABLED
       RepositoryLinkId:
-        Fn::GetAtt:
-        - RiverofbloodLink
-        - RepositoryLinkId
+        Ref: RiverofbloodLinkId
       ResourceName: riverofblood
       RoleArn:
         Fn::GetAtt:
