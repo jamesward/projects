@@ -28,12 +28,11 @@ Parameters {
     Description = "The CodeConnections connection to the GitHub organization webjars"
   }
   for (owner in List("jamesward", "MindviewLLC")) {
-    // The connection the console-made links use, which their Git sync roles trust only: an ArnLike pattern,
-    // arn:aws:*connections:<region>:<account>:connection/<id>, because a connection's ARN has either service's prefix.
+    // The connection to the GitHub account: the links made here use it, and the Git sync roles of its stacks trust only it.
     [gitsync.connectionOf(owner)] {
       Type = "String"
-      AllowedPattern = "arn:aws:\\*connections:.+"
-      Description = "The CodeConnections connection to the GitHub account \(owner), as an ArnLike pattern"
+      AllowedPattern = "arn:aws:(codeconnections|codestar-connections):.+"
+      Description = "The CodeConnections connection to the GitHub account \(owner)"
     }
   }
   for (stack in consoleLinked) {
@@ -191,4 +190,63 @@ Resources {
         ref("WebjarsFileServiceBoundary")
       )
     })
+
+  // ---- partykidsonly-prod (jamesward/partykidsonly): the bucket of kids' videos and pictures, and the server's IAM user, which signs
+  // S3 requests and makes the helper's short-term Bedrock keys, from infra/aws.pkl. This stack made its roles, boundary, link and sync
+  // configuration, and the stack itself was made by hand with its role (`create-stack --role-arn`), so that Git sync never made it
+  // as its own role.
+
+  // The most that the server's access key can do: the bucket's objects, and inference on Bedrock's Mantle endpoint of the helper's
+  // one model, with short-term keys only. The model is here, not only in aws.pkl's AgentModel, so that a push can't move the helper
+  // to another one: that's a change here.
+  ["PartykidsonlyBoundary"] = gitsync.boundary(
+    "partykidsonly-boundary",
+    "The most that the partykidsonly server's IAM user can do",
+    new Listing {
+      new {
+        Sid = "Media"
+        Effect = "Allow"
+        Action { "s3:GetObject"; "s3:PutObject"; "s3:DeleteObject" }
+        Resource = sub("arn:${AWS::Partition}:s3:::partykidsonly-prod-bucket-*/*")
+      }
+      new {
+        Sid = "Bucket"
+        Effect = "Allow"
+        Action = "s3:ListBucket"
+        Resource = sub("arn:${AWS::Partition}:s3:::partykidsonly-prod-bucket-*")
+      }
+      new {
+        Sid = "HelpersModel"
+        Effect = "Allow"
+        Action = "bedrock-mantle:CreateInference"
+        Resource = sub("arn:${AWS::Partition}:bedrock-mantle:${AWS::Region}:${AWS::AccountId}:project/*")
+        Condition {
+          ["StringEquals"] { ["bedrock-mantle:Model"] = "openai.gpt-6.3-astra" }
+        }
+      }
+      new {
+        Sid = "ShortTermKeys"
+        Effect = "Allow"
+        Action = "bedrock-mantle:CallWithBearerToken"
+        Resource = "*"
+        Condition {
+          ["StringEquals"] { ["bedrock-mantle:BearerTokenType"] = "SHORT_TERM" }
+        }
+      }
+    }
+  )
+  ["PartykidsonlyProdLink"] = gitsync.link("jamesward", "partykidsonly")
+  ["PartykidsonlyProdSync"] =
+    gitsync.sync("partykidsonly-prod", "infra/deploy-prod.yaml", "PartykidsonlyProdSyncRole", "FILE_CHANGE")
+  ["PartykidsonlyProdSyncRole"] =
+    gitsync.syncRole("partykidsonly-prod-sync", "partykidsonly-prod", ref(gitsync.connectionOf("jamesward")))
+  // The bucket, which CloudFormation names after its logical id, Bucket.
+  ["PartykidsonlyProdDeployRole"] = gitsync.deployRole("partykidsonly-prod-deploy", "partykidsonly-prod", new Listing {
+    gitsync.bucketStatement(sub("arn:${AWS::Partition}:s3:::partykidsonly-prod-bucket-*"))
+    ...gitsync.boundedUsers(
+      sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/partykidsonly-prod-User-*"),
+      ref("PartykidsonlyBoundary")
+    )
+  })
+
 }
