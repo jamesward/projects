@@ -340,6 +340,14 @@ Resources:
               StringEquals:
                 iam:PermissionsBoundary:
                   Ref: DomainsBoundary
+          - Sid: ReadTheBoundary
+            Effect: Allow
+            Action:
+            - iam:GetPolicy
+            - iam:GetPolicyVersion
+            - iam:ListEntitiesForPolicy
+            Resource:
+              Ref: DomainsBoundary
           - Sid: PassRoles
             Effect: Allow
             Action: iam:PassRole
@@ -498,6 +506,16 @@ Resources:
             - s3:GetBucketAcl
             - s3:GetBucketLocation
             - s3:ListBucket
+            - s3:GetBucket*
+            - s3:GetEncryptionConfiguration
+            - s3:GetLifecycleConfiguration
+            - s3:GetAccelerateConfiguration
+            - s3:GetAnalyticsConfiguration
+            - s3:GetIntelligentTieringConfiguration
+            - s3:GetInventoryConfiguration
+            - s3:GetMetricsConfiguration
+            - s3:GetReplicationConfiguration
+            - s3:ListTagsForResource
             Resource:
               Fn::Sub: arn:${AWS::Partition}:s3:::cfn-extras-resource
           - Sid: ArtifactObjectRead
@@ -537,6 +555,14 @@ Resources:
               StringEquals:
                 iam:PermissionsBoundary:
                   Ref: CfnExtrasResourceBoundary
+          - Sid: ReadTheBoundary
+            Effect: Allow
+            Action:
+            - iam:GetPolicy
+            - iam:GetPolicyVersion
+            - iam:ListEntitiesForPolicy
+            Resource:
+              Ref: CfnExtrasResourceBoundary
           - Sid: PassRoles
             Effect: Allow
             Action: iam:PassRole
@@ -702,6 +728,16 @@ Resources:
             - s3:PutEncryptionConfiguration
             - s3:GetLifecycleConfiguration
             - s3:PutLifecycleConfiguration
+            - s3:GetBucket*
+            - s3:GetEncryptionConfiguration
+            - s3:GetLifecycleConfiguration
+            - s3:GetAccelerateConfiguration
+            - s3:GetAnalyticsConfiguration
+            - s3:GetIntelligentTieringConfiguration
+            - s3:GetInventoryConfiguration
+            - s3:GetMetricsConfiguration
+            - s3:GetReplicationConfiguration
+            - s3:ListTagsForResource
             Resource:
               Fn::Sub: arn:${AWS::Partition}:s3:::riverofblood-recordings-*
           - Sid: ServerUser
