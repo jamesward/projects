@@ -289,7 +289,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
 | `jamesward/hey3d` | 07:22 | `trig_013LwbQmMZ2F4mihG7vDPXz6` |
 | `jamesward/rpms` | 07:27 | `trig_01D7E3GzxhNXwr5A26FA8pfm` |
-| `MindviewLLC/riverofblood` | 07:32 | |
+| `MindviewLLC/riverofblood` | 07:32 | `trig_01E8wHgh2hcu8i42Kz9AiBXw` |
 
 ### Managed repos (weekly, default)
 
