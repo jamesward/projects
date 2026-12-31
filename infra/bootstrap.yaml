@@ -5,6 +5,14 @@ Parameters:
     Type: String
     Description: The CodeConnections connection to the GitHub organization webjars
     AllowedPattern: arn:aws:codeconnections:.+
+  JameswardConnection:
+    Type: String
+    Description: The CodeConnections connection to the GitHub account jamesward, as an ArnLike pattern
+    AllowedPattern: arn:aws:\*connections:.+
+  MindviewLLCConnection:
+    Type: String
+    Description: The CodeConnections connection to the GitHub account MindviewLLC, as an ArnLike pattern
+    AllowedPattern: arn:aws:\*connections:.+
   DomainsLinkId:
     Type: String
     Description: The repository link that Git sync deploys the domains stack from
@@ -41,57 +49,53 @@ Resources:
       AssumeRolePolicyDocument:
         Version: 2012-10-17
         Statement:
-        - Sid: CfnGitSyncTrustPolicy
-          Effect: Allow
+        - Effect: Allow
           Principal:
             Service: cloudformation.sync.codeconnections.amazonaws.com
           Action: sts:AssumeRole
-      Description: CloudFormation Git sync role
-      Path: /service-role/
-      RoleName: github-jamesward-sync
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-  DomainsSyncPolicy:
-    Type: AWS::IAM::ManagedPolicy
-    Properties:
-      Description: CloudFormation Git sync policy
-      ManagedPolicyName: github-jamesward-sync-policy
-      Path: /service-role/
-      PolicyDocument:
-        Version: 2012-10-17
-        Statement:
-        - Sid: SyncToCloudFormation
-          Effect: Allow
-          Action:
-          - cloudformation:CreateChangeSet
-          - cloudformation:DeleteChangeSet
-          - cloudformation:DescribeChangeSet
-          - cloudformation:DescribeStackEvents
-          - cloudformation:DescribeStacks
-          - cloudformation:ExecuteChangeSet
-          - cloudformation:GetTemplate
-          - cloudformation:ListChangeSets
-          - cloudformation:ListStacks
-          - cloudformation:ValidateTemplate
-          Resource:
-          - Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/domains
-          - Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/domains/*
-        - Sid: PolicyForManagedRules
-          Effect: Allow
-          Action:
-          - events:PutRule
-          - events:PutTargets
-          Resource: '*'
           Condition:
             StringEquals:
-              events:ManagedBy:
-              - cloudformation.sync.codeconnections.amazonaws.com
-        - Sid: PolicyForDescribingRule
-          Effect: Allow
-          Action: events:DescribeRule
-          Resource: '*'
-      Roles:
-      - Ref: DomainsSyncRole
+              aws:SourceAccount:
+                Ref: AWS::AccountId
+            ArnLike:
+              aws:SourceArn:
+                Ref: JameswardConnection
+      Description: Git sync makes and runs the change sets of the domains stack as this role
+      Policies:
+      - PolicyDocument:
+          Version: 2012-10-17
+          Statement:
+          - Sid: SyncTheStack
+            Effect: Allow
+            Action:
+            - cloudformation:CreateChangeSet
+            - cloudformation:DeleteChangeSet
+            - cloudformation:DescribeChangeSet
+            - cloudformation:DescribeStackEvents
+            - cloudformation:DescribeStacks
+            - cloudformation:ExecuteChangeSet
+            - cloudformation:GetTemplate
+            - cloudformation:ListChangeSets
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/domains/*
+          - Sid: SyncAnywhere
+            Effect: Allow
+            Action:
+            - cloudformation:ListStacks
+            - cloudformation:ValidateTemplate
+            - events:DescribeRule
+            Resource: '*'
+          - Sid: SyncRules
+            Effect: Allow
+            Action:
+            - events:PutRule
+            - events:PutTargets
+            Resource: '*'
+            Condition:
+              StringEquals:
+                events:ManagedBy: cloudformation.sync.codeconnections.amazonaws.com
+        PolicyName: sync
+      RoleName: domains-sync
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
   DomainsBoundary:
@@ -398,57 +402,53 @@ Resources:
       AssumeRolePolicyDocument:
         Version: 2012-10-17
         Statement:
-        - Sid: CfnGitSyncTrustPolicy
-          Effect: Allow
+        - Effect: Allow
           Principal:
             Service: cloudformation.sync.codeconnections.amazonaws.com
           Action: sts:AssumeRole
-      Description: CloudFormation Git sync role
-      Path: /service-role/
-      RoleName: cfn-extras-resource-role
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-  CfnExtrasResourceSyncPolicy:
-    Type: AWS::IAM::ManagedPolicy
-    Properties:
-      Description: CloudFormation Git sync policy
-      ManagedPolicyName: cfn-extras-resource-role-policy
-      Path: /service-role/
-      PolicyDocument:
-        Version: 2012-10-17
-        Statement:
-        - Sid: SyncToCloudFormation
-          Effect: Allow
-          Action:
-          - cloudformation:CreateChangeSet
-          - cloudformation:DeleteChangeSet
-          - cloudformation:DescribeChangeSet
-          - cloudformation:DescribeStackEvents
-          - cloudformation:DescribeStacks
-          - cloudformation:ExecuteChangeSet
-          - cloudformation:GetTemplate
-          - cloudformation:ListChangeSets
-          - cloudformation:ListStacks
-          - cloudformation:ValidateTemplate
-          Resource:
-          - Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/cfn-extras-resource
-          - Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/cfn-extras-resource/*
-        - Sid: PolicyForManagedRules
-          Effect: Allow
-          Action:
-          - events:PutRule
-          - events:PutTargets
-          Resource: '*'
           Condition:
             StringEquals:
-              events:ManagedBy:
-              - cloudformation.sync.codeconnections.amazonaws.com
-        - Sid: PolicyForDescribingRule
-          Effect: Allow
-          Action: events:DescribeRule
-          Resource: '*'
-      Roles:
-      - Ref: CfnExtrasResourceSyncRole
+              aws:SourceAccount:
+                Ref: AWS::AccountId
+            ArnLike:
+              aws:SourceArn:
+                Ref: JameswardConnection
+      Description: Git sync makes and runs the change sets of the cfn-extras-resource stack as this role
+      Policies:
+      - PolicyDocument:
+          Version: 2012-10-17
+          Statement:
+          - Sid: SyncTheStack
+            Effect: Allow
+            Action:
+            - cloudformation:CreateChangeSet
+            - cloudformation:DeleteChangeSet
+            - cloudformation:DescribeChangeSet
+            - cloudformation:DescribeStackEvents
+            - cloudformation:DescribeStacks
+            - cloudformation:ExecuteChangeSet
+            - cloudformation:GetTemplate
+            - cloudformation:ListChangeSets
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/cfn-extras-resource/*
+          - Sid: SyncAnywhere
+            Effect: Allow
+            Action:
+            - cloudformation:ListStacks
+            - cloudformation:ValidateTemplate
+            - events:DescribeRule
+            Resource: '*'
+          - Sid: SyncRules
+            Effect: Allow
+            Action:
+            - events:PutRule
+            - events:PutTargets
+            Resource: '*'
+            Condition:
+              StringEquals:
+                events:ManagedBy: cloudformation.sync.codeconnections.amazonaws.com
+        PolicyName: sync
+      RoleName: cfn-extras-resource-sync
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
   CfnExtrasResourceBoundary:
@@ -649,31 +649,13 @@ Resources:
       ResourceName: riverofblood
       RoleArn:
         Fn::GetAtt:
-        - RiverofbloodDeployRole
+        - RiverofbloodSyncRole
         - Arn
       SyncType: CFN_STACK_SYNC
       TriggerResourceUpdateOn: FILE_CHANGE
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
-  RiverofbloodServerBoundary:
-    Type: AWS::IAM::ManagedPolicy
-    Properties:
-      Description: The most that the riverofblood server's IAM user can do
-      ManagedPolicyName: riverofblood-server-boundary
-      PolicyDocument:
-        Version: 2012-10-17
-        Statement:
-        - Effect: Allow
-          Action:
-          - s3:PutObject
-          - s3:ListMultipartUploadParts
-          - s3:AbortMultipartUpload
-          - s3:GetObject
-          Resource:
-            Fn::Sub: arn:${AWS::Partition}:s3:::riverofblood-recordings-*/*
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-  RiverofbloodDeployRole:
+  RiverofbloodSyncRole:
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
@@ -681,15 +663,16 @@ Resources:
         Statement:
         - Effect: Allow
           Principal:
-            Service:
-            - cloudformation.amazonaws.com
-            - cloudformation.sync.codeconnections.amazonaws.com
+            Service: cloudformation.sync.codeconnections.amazonaws.com
           Action: sts:AssumeRole
           Condition:
             StringEquals:
               aws:SourceAccount:
                 Ref: AWS::AccountId
-      Description: Git sync and CloudFormation deploy the riverofblood stack as this role
+            ArnLike:
+              aws:SourceArn:
+                Ref: MindviewLLCConnection
+      Description: Git sync makes and runs the change sets of the riverofblood stack as this role
       Policies:
       - PolicyDocument:
           Version: 2012-10-17
@@ -723,14 +706,47 @@ Resources:
             Condition:
               StringEquals:
                 events:ManagedBy: cloudformation.sync.codeconnections.amazonaws.com
-          - Sid: PassItself
-            Effect: Allow
-            Action: iam:PassRole
-            Resource:
-              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:role/riverofblood-deploy
-            Condition:
-              StringEquals:
-                iam:PassedToService: cloudformation.amazonaws.com
+        PolicyName: sync
+      RoleName: riverofblood-sync
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  RiverofbloodServerBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: The most that the riverofblood server's IAM user can do
+      ManagedPolicyName: riverofblood-server-boundary
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Effect: Allow
+          Action:
+          - s3:PutObject
+          - s3:ListMultipartUploadParts
+          - s3:AbortMultipartUpload
+          - s3:GetObject
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:s3:::riverofblood-recordings-*/*
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  RiverofbloodDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: cloudformation.amazonaws.com
+          Action: sts:AssumeRole
+          Condition:
+            StringEquals:
+              aws:SourceAccount:
+                Ref: AWS::AccountId
+      Description: CloudFormation deploys the riverofblood stack as this role
+      Policies:
+      - PolicyDocument:
+          Version: 2012-10-17
+          Statement:
           - Sid: Buckets
             Effect: Allow
             Action:
@@ -794,7 +810,7 @@ Resources:
             - iam:ListEntitiesForPolicy
             Resource:
               Ref: RiverofbloodServerBoundary
-        PolicyName: riverofblood-deploy
+        PolicyName: deploy
       RoleName: riverofblood-deploy
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain

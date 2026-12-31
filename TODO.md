@@ -4,9 +4,8 @@
 
 `infra/bootstrap.pkl` holds Git sync and the deploy roles of `domains`, `cfn-extras-resource`, `riverofblood` and `webjars-file-service-prod` (FACTORY.md "AWS bootstrap stack"). Left:
 
-1. One shape for every stack (`gitsync.syncRole` worked for webjars-file-service-prod, 2026-12-31): `domains` and `cfn-extras-resource` still use the console's Git sync roles (`gitsync.consoleRole`, deprecated), and `riverofblood` one role for Git sync and the stack. Give each a `syncRole` and point its sync configuration at it; riverofblood's deploy role then loses its sync statements. Then delete the console roles and their policies, which `Retain` keeps, and remove `consoleRole` and `consolePolicy` from cfn-pkl-extras.
-2. Watch the next Git sync deploy of `domains` and `riverofblood` under their narrowed roles (`cfn-extras-resource`'s went through on 2026-12-31: a role policy replaced and its custom resource run). A deploy that makes a new kind of resource needs its actions in `bootstrap.pkl` first.
-3. The repository links carry `aws:cloudformation:*` tags of a `bootstrap` stack that no longer exists, from the first, failed import. They can't be removed by hand, and do nothing.
+1. Watch the next Git sync deploy of `domains` and `riverofblood` under their narrowed roles (`cfn-extras-resource`'s went through on 2026-12-31: a role policy replaced and its custom resource run). A deploy that makes a new kind of resource needs its actions in `bootstrap.pkl` first.
+2. The repository links carry `aws:cloudformation:*` tags of a `bootstrap` stack that no longer exists, from the first, failed import. They can't be removed by hand, and do nothing.
 
 ## Skills over MCP (DESIGN.md 16)
 

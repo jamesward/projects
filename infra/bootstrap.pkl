@@ -6,7 +6,6 @@
 amends "@cfn/template.pkl"
 
 import "@cfn/cloudformation.pkl"
-import "@cfn/aws/iam/role.pkl" as iamrole
 import "@cfn-pkl-extras/gitsync.pkl"
 import "@cfn-pkl-extras/templatePermissions.pkl"
 
@@ -28,6 +27,15 @@ Parameters {
     AllowedPattern = "arn:aws:codeconnections:.+"
     Description = "The CodeConnections connection to the GitHub organization webjars"
   }
+  for (owner in List("jamesward", "MindviewLLC")) {
+    // The connection the console-made links use, which their Git sync roles trust only: an ArnLike pattern,
+    // arn:aws:*connections:<region>:<account>:connection/<id>, because a connection's ARN has either service's prefix.
+    [gitsync.connectionOf(owner)] {
+      Type = "String"
+      AllowedPattern = "arn:aws:\\*connections:.+"
+      Description = "The CodeConnections connection to the GitHub account \(owner), as an ArnLike pattern"
+    }
+  }
   for (stack in consoleLinked) {
     [linkOf(stack)] {
       Type = "String"
@@ -44,8 +52,7 @@ Resources {
   ["DomainsSync"] = (gitsync.sync("domains", "domains-deploy.yaml", "DomainsSyncRole", "ANY_CHANGE")) {
     RepositoryLinkId = ref(linkOf("domains"))
   }
-  ["DomainsSyncRole"] = gitsync.consoleRole("github-jamesward-sync")
-  ["DomainsSyncPolicy"] = gitsync.consolePolicy("github-jamesward-sync", "domains", "DomainsSyncRole")
+  ["DomainsSyncRole"] = gitsync.syncRole("domains-sync", "domains", ref(gitsync.connectionOf("jamesward")))
   ["DomainsBoundary"] =
     gitsync.boundary("domains-boundary", "The most that a role of the domains stack can do", templatePermissions.roleBoundary("domains"))
   ["DomainsDeployRole"] = gitsync.deployRole("gitsync-domains", "domains", templatePermissions.deploy("domains", ref("DomainsBoundary")))
@@ -55,9 +62,8 @@ Resources {
   ["CfnExtrasResourceSync"] = (gitsync.sync("cfn-extras-resource", "infra/deploy.yaml", "CfnExtrasResourceSyncRole", "ANY_CHANGE")) {
     RepositoryLinkId = ref(linkOf("cfn-extras-resource"))
   }
-  ["CfnExtrasResourceSyncRole"] = gitsync.consoleRole("cfn-extras-resource-role")
-  ["CfnExtrasResourceSyncPolicy"] =
-    gitsync.consolePolicy("cfn-extras-resource-role", "cfn-extras-resource", "CfnExtrasResourceSyncRole")
+  ["CfnExtrasResourceSyncRole"] =
+    gitsync.syncRole("cfn-extras-resource-sync", "cfn-extras-resource", ref(gitsync.connectionOf("jamesward")))
   // The CodeBuild project publishes the artifact, and the connection lookup reads Git sync's configuration.
   ["CfnExtrasResourceBoundary"] = gitsync.boundary(
     "cfn-extras-resource-boundary",
@@ -122,13 +128,11 @@ Resources {
   })
 
   // ---- riverofblood (MindviewLLC/riverofblood): the recordings bucket and the server's IAM user, from infra/riverofblood.pkl.
-  //
-  // One role is both Git sync's and the stack's. Whoever can push to `main` writes the server user's policy, so the role makes and changes
-  // the user only with RiverofbloodServerBoundary, and can't take it off: the server's key can do no more than the boundary allows.
 
-  ["RiverofbloodSync"] = (gitsync.sync("riverofblood", "infra/riverofblood-deploy.yaml", "RiverofbloodDeployRole", "FILE_CHANGE")) {
+  ["RiverofbloodSync"] = (gitsync.sync("riverofblood", "infra/riverofblood-deploy.yaml", "RiverofbloodSyncRole", "FILE_CHANGE")) {
     RepositoryLinkId = ref(linkOf("riverofblood"))
   }
+  ["RiverofbloodSyncRole"] = gitsync.syncRole("riverofblood-sync", "riverofblood", ref(gitsync.connectionOf("MindviewLLC")))
   // The most that the server's access key can do: what riverofblood.pkl gives it, on the bucket's objects.
   ["RiverofbloodServerBoundary"] = gitsync.boundary(
     "riverofblood-server-boundary",
@@ -141,81 +145,15 @@ Resources {
       }
     }
   )
-  ["RiverofbloodDeployRole"] = new iamrole.Role {
-    RoleName = "riverofblood-deploy"
-    Description = "Git sync and CloudFormation deploy the riverofblood stack as this role"
-    AssumeRolePolicyDocument {
-      Version = "2012-10-17"
-      Statement {
-        new {
-          Effect = "Allow"
-          Principal {
-            Service { "cloudformation.amazonaws.com"; "cloudformation.sync.codeconnections.amazonaws.com" }
-          }
-          Action = "sts:AssumeRole"
-          Condition {
-            ["StringEquals"] { ["aws:SourceAccount"] = ref("AWS::AccountId") }
-          }
-        }
-      }
-    }
-    Policies {
-      new {
-        PolicyName = "riverofblood-deploy"
-        PolicyDocument {
-          Version = "2012-10-17"
-          Statement {
-            // What AWS's Git sync prerequisites give its role, on this stack.
-            new {
-              Sid = "SyncTheStack"
-              Effect = "Allow"
-              Action {
-                "cloudformation:CreateChangeSet"
-                "cloudformation:DeleteChangeSet"
-                "cloudformation:DescribeChangeSet"
-                "cloudformation:DescribeStackEvents"
-                "cloudformation:DescribeStacks"
-                "cloudformation:ExecuteChangeSet"
-                "cloudformation:GetTemplate"
-                "cloudformation:ListChangeSets"
-              }
-              Resource = gitsync.stackArn("riverofblood")
-            }
-            new {
-              Sid = "SyncAnywhere"
-              Effect = "Allow"
-              Action { "cloudformation:ListStacks"; "cloudformation:ValidateTemplate"; "events:DescribeRule" }
-              Resource = "*"
-            }
-            new {
-              Sid = "SyncRules"
-              Effect = "Allow"
-              Action { "events:PutRule"; "events:PutTargets" }
-              Resource = "*"
-              Condition {
-                ["StringEquals"] { ["events:ManagedBy"] = "cloudformation.sync.codeconnections.amazonaws.com" }
-              }
-            }
-            new {
-              Sid = "PassItself"
-              Effect = "Allow"
-              Action = "iam:PassRole"
-              Resource = sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:role/riverofblood-deploy")
-              Condition {
-                ["StringEquals"] { ["iam:PassedToService"] = "cloudformation.amazonaws.com" }
-              }
-            }
-            // The bucket in riverofblood.pkl, which CloudFormation names after its logical id, Recordings.
-            gitsync.bucketStatement(sub("arn:${AWS::Partition}:s3:::riverofblood-recordings-*"))
-            ...gitsync.boundedUsers(
-              sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*"),
-              ref("RiverofbloodServerBoundary")
-            )
-          }
-        }
-      }
-    }
-  } |> gitsync.kept
+  // Whoever can push to `main` writes the server user's policy, so the role makes and changes the user only with
+  // RiverofbloodServerBoundary, and can't take it off. The bucket is riverofblood.pkl's, named after its logical id, Recordings.
+  ["RiverofbloodDeployRole"] = gitsync.deployRole("riverofblood-deploy", "riverofblood", new Listing {
+    gitsync.bucketStatement(sub("arn:${AWS::Partition}:s3:::riverofblood-recordings-*"))
+    ...gitsync.boundedUsers(
+      sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*"),
+      ref("RiverofbloodServerBoundary")
+    )
+  })
 
   // ---- webjars-file-service-prod (webjars/webjars-file-service): the S3 bucket of webjar files and the service's IAM user, from
   // infra/aws.pkl. It was deployed by hand (infra/deploy.sh) until 2026-12-31: this stack made its roles, boundary, link and sync
