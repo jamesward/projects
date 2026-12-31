@@ -1,0 +1,768 @@
+Description: 'bootstrap: Git sync for each stack that deploys from a repository, and the roles it deploys as'
+AWSTemplateFormatVersion: 2010-09-09
+Parameters:
+  JameswardConnection:
+    Type: String
+    Description: The CodeConnections connection to the GitHub account jamesward
+    AllowedPattern: arn:aws:(codeconnections|codestar-connections):.+
+  MindviewLLCConnection:
+    Type: String
+    Description: The CodeConnections connection to the GitHub account MindviewLLC
+    AllowedPattern: arn:aws:(codeconnections|codestar-connections):.+
+Resources:
+  DomainsLink:
+    Type: AWS::CodeStarConnections::RepositoryLink
+    Properties:
+      ConnectionArn:
+        Ref: JameswardConnection
+      OwnerId: jamesward
+      RepositoryName: domains
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  DomainsSync:
+    Type: AWS::CodeStarConnections::SyncConfiguration
+    Properties:
+      Branch: main
+      ConfigFile: domains-deploy.yaml
+      PublishDeploymentStatus: ENABLED
+      RepositoryLinkId:
+        Fn::GetAtt:
+        - DomainsLink
+        - RepositoryLinkId
+      ResourceName: domains
+      RoleArn:
+        Fn::GetAtt:
+        - DomainsSyncRole
+        - Arn
+      SyncType: CFN_STACK_SYNC
+      TriggerResourceUpdateOn: ANY_CHANGE
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  DomainsSyncRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Sid: CfnGitSyncTrustPolicy
+          Effect: Allow
+          Principal:
+            Service: cloudformation.sync.codeconnections.amazonaws.com
+          Action: sts:AssumeRole
+      Description: CloudFormation Git sync role
+      Path: /service-role/
+      RoleName: github-jamesward-sync
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  DomainsSyncPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: CloudFormation Git sync policy
+      ManagedPolicyName: github-jamesward-sync-policy
+      Path: /service-role/
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Sid: SyncToCloudFormation
+          Effect: Allow
+          Action:
+          - cloudformation:CreateChangeSet
+          - cloudformation:DeleteChangeSet
+          - cloudformation:DescribeChangeSet
+          - cloudformation:DescribeStackEvents
+          - cloudformation:DescribeStacks
+          - cloudformation:ExecuteChangeSet
+          - cloudformation:GetTemplate
+          - cloudformation:ListChangeSets
+          - cloudformation:ListStacks
+          - cloudformation:ValidateTemplate
+          Resource:
+          - Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/domains
+          - Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/domains/*
+        - Sid: PolicyForManagedRules
+          Effect: Allow
+          Action:
+          - events:PutRule
+          - events:PutTargets
+          Resource: '*'
+          Condition:
+            StringEquals:
+              events:ManagedBy:
+              - cloudformation.sync.codeconnections.amazonaws.com
+        - Sid: PolicyForDescribingRule
+          Effect: Allow
+          Action: events:DescribeRule
+          Resource: '*'
+      Roles:
+      - Ref: DomainsSyncRole
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  DomainsBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: The most that a role of the domains stack can do
+      ManagedPolicyName: domains-boundary
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Sid: Logs
+          Effect: Allow
+          Action:
+          - logs:CreateLogGroup
+          - logs:CreateLogStream
+          - logs:PutLogEvents
+          Resource: '*'
+        - Sid: Domains
+          Effect: Allow
+          Action:
+          - route53domains:ListDomains
+          - route53domains:ListOperations
+          - route53domains:GetDomainDetail
+          - route53domains:GetOperationDetail
+          - route53domains:CheckDomainAvailability
+          - route53domains:CheckDomainTransferability
+          - route53domains:RegisterDomain
+          - route53domains:TransferDomain
+          - route53domains:UpdateDomainNameservers
+          - route53domains:UpdateDomainContact
+          - route53domains:EnableDomainAutoRenew
+          - route53domains:DisableDomainAutoRenew
+          - route53:CreateHostedZone
+          Resource: '*'
+        - Sid: Zones
+          Effect: Allow
+          Action:
+          - route53:GetHostedZone
+          - route53:ListResourceRecordSets
+          - route53:ChangeResourceRecordSets
+          - route53:DeleteHostedZone
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:route53:::hostedzone/*
+        - Sid: Sites
+          Effect: Allow
+          Action:
+          - s3:PutObject
+          - s3:GetObject
+          - s3:DeleteObject
+          - s3:ListBucket
+          Resource:
+          - Fn::Sub: arn:${AWS::Partition}:s3:::domains-*
+          - Fn::Sub: arn:${AWS::Partition}:s3:::domains-*/*
+        - Sid: Invalidations
+          Effect: Allow
+          Action: cloudfront:CreateInvalidation
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*
+        - Sid: Builds
+          Effect: Allow
+          Action:
+          - codebuild:StartBuild
+          - codebuild:BatchGetBuilds
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/*
+        - Sid: Connections
+          Effect: Allow
+          Action:
+          - codeconnections:GetConnection
+          - codeconnections:GetConnectionToken
+          - codeconnections:UseConnection
+          - codeconnections:GetSyncConfiguration
+          - codeconnections:GetRepositoryLink
+          - codestar-connections:GetConnection
+          - codestar-connections:GetConnectionToken
+          - codestar-connections:UseConnection
+          - codestar-connections:GetSyncConfiguration
+          - codestar-connections:GetRepositoryLink
+          Resource: '*'
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  DomainsDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Sid: ''
+          Effect: Allow
+          Principal:
+            Service: cloudformation.amazonaws.com
+          Action: sts:AssumeRole
+      Description: CloudFormation deploys the domains stack as this role
+      Policies:
+      - PolicyDocument:
+          Version: 2012-10-17
+          Statement:
+          - Sid: Certificates
+            Effect: Allow
+            Action:
+            - acm:RequestCertificate
+            - acm:DescribeCertificate
+            - acm:DeleteCertificate
+            - acm:UpdateCertificateOptions
+            - acm:AddTagsToCertificate
+            - acm:RemoveTagsFromCertificate
+            - acm:ListTagsForCertificate
+            Resource: '*'
+          - Sid: Distributions
+            Effect: Allow
+            Action:
+            - cloudfront:CreateDistribution
+            - cloudfront:GetDistribution
+            - cloudfront:GetDistributionConfig
+            - cloudfront:UpdateDistribution
+            - cloudfront:UpdateDistributionWithStagingConfig
+            - cloudfront:DeleteDistribution
+            - cloudfront:CreateFunction
+            - cloudfront:DescribeFunction
+            - cloudfront:GetFunction
+            - cloudfront:UpdateFunction
+            - cloudfront:PublishFunction
+            - cloudfront:DeleteFunction
+            - cloudfront:CreateOriginAccessControl
+            - cloudfront:GetOriginAccessControl
+            - cloudfront:UpdateOriginAccessControl
+            - cloudfront:DeleteOriginAccessControl
+            - cloudfront:TagResource
+            - cloudfront:UntagResource
+            - cloudfront:ListTagsForResource
+            Resource: '*'
+          - Sid: Zones
+            Effect: Allow
+            Action:
+            - route53:CreateHostedZone
+            - route53:GetHostedZone
+            - route53:ListHostedZones
+            - route53:UpdateHostedZoneComment
+            - route53:UpdateHostedZoneFeatures
+            - route53:DeleteHostedZone
+            - route53:ListQueryLoggingConfigs
+            - route53:ChangeResourceRecordSets
+            - route53:ListResourceRecordSets
+            - route53:GetChange
+            - route53:ChangeTagsForResource
+            - route53:ListTagsForResource
+            Resource: '*'
+          - Sid: Buckets
+            Effect: Allow
+            Action:
+            - s3:CreateBucket
+            - s3:DeleteBucket
+            - s3:ListBucket
+            - s3:GetBucket*
+            - s3:PutBucket*
+            - s3:DeleteBucketPolicy
+            - s3:DeleteBucketWebsite
+            - s3:GetEncryptionConfiguration
+            - s3:PutEncryptionConfiguration
+            - s3:GetLifecycleConfiguration
+            - s3:PutLifecycleConfiguration
+            - s3:GetAccelerateConfiguration
+            - s3:GetAnalyticsConfiguration
+            - s3:GetIntelligentTieringConfiguration
+            - s3:GetInventoryConfiguration
+            - s3:GetMetricsConfiguration
+            - s3:GetReplicationConfiguration
+            - s3:ListTagsForResource
+            - s3:TagResource
+            - s3:UntagResource
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:s3:::domains-*
+          - Sid: BuildProjects
+            Effect: Allow
+            Action:
+            - codebuild:CreateProject
+            - codebuild:BatchGetProjects
+            - codebuild:UpdateProject
+            - codebuild:UpdateProjectVisibility
+            - codebuild:DeleteProject
+            - codebuild:CreateWebhook
+            - codebuild:UpdateWebhook
+            - codebuild:DeleteWebhook
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/*
+          - Sid: Connections
+            Effect: Allow
+            Action:
+            - codeconnections:GetConnection
+            - codeconnections:GetConnectionToken
+            - codeconnections:UseConnection
+            - codeconnections:PassConnection
+            - codestar-connections:GetConnection
+            - codestar-connections:GetConnectionToken
+            - codestar-connections:UseConnection
+            - codestar-connections:PassConnection
+            Resource: '*'
+          - Sid: Functions
+            Effect: Allow
+            Action:
+            - lambda:CreateFunction
+            - lambda:GetFunction
+            - lambda:GetFunctionCodeSigningConfig
+            - lambda:GetFunctionRecursionConfig
+            - lambda:GetRuntimeManagementConfig
+            - lambda:UpdateFunctionCode
+            - lambda:UpdateFunctionConfiguration
+            - lambda:PutFunctionRecursionConfig
+            - lambda:PutRuntimeManagementConfig
+            - lambda:DeleteFunction
+            - lambda:TagResource
+            - lambda:UntagResource
+            - lambda:InvokeFunction
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:domains-*
+          - Sid: FunctionCode
+            Effect: Allow
+            Action:
+            - s3:GetObject
+            - s3:GetObjectVersion
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:s3:::cfn-extras-resource/*
+          - Sid: ReadRoles
+            Effect: Allow
+            Action:
+            - iam:GetRole
+            - iam:GetRolePolicy
+            - iam:ListRolePolicies
+            - iam:ListAttachedRolePolicies
+            - iam:TagRole
+            - iam:UntagRole
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:role/domains-*
+          - Sid: RolesWithTheBoundary
+            Effect: Allow
+            Action:
+            - iam:CreateRole
+            - iam:PutRolePermissionsBoundary
+            - iam:PutRolePolicy
+            - iam:DeleteRolePolicy
+            - iam:AttachRolePolicy
+            - iam:DetachRolePolicy
+            - iam:UpdateAssumeRolePolicy
+            - iam:UpdateRole
+            - iam:UpdateRoleDescription
+            - iam:DeleteRole
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:role/domains-*
+            Condition:
+              StringEquals:
+                iam:PermissionsBoundary:
+                  Ref: DomainsBoundary
+          - Sid: PassRoles
+            Effect: Allow
+            Action: iam:PassRole
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:role/domains-*
+            Condition:
+              StringEquals:
+                iam:PassedToService:
+                - lambda.amazonaws.com
+                - codebuild.amazonaws.com
+        PolicyName: deploy
+      RoleName: gitsync-domains
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  CfnExtrasResourceLink:
+    Type: AWS::CodeStarConnections::RepositoryLink
+    Properties:
+      ConnectionArn:
+        Ref: JameswardConnection
+      OwnerId: jamesward
+      RepositoryName: cfn-extras-resource
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  CfnExtrasResourceSync:
+    Type: AWS::CodeStarConnections::SyncConfiguration
+    Properties:
+      Branch: main
+      ConfigFile: infra/deploy.yaml
+      PublishDeploymentStatus: ENABLED
+      RepositoryLinkId:
+        Fn::GetAtt:
+        - CfnExtrasResourceLink
+        - RepositoryLinkId
+      ResourceName: cfn-extras-resource
+      RoleArn:
+        Fn::GetAtt:
+        - CfnExtrasResourceSyncRole
+        - Arn
+      SyncType: CFN_STACK_SYNC
+      TriggerResourceUpdateOn: ANY_CHANGE
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  CfnExtrasResourceSyncRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Sid: CfnGitSyncTrustPolicy
+          Effect: Allow
+          Principal:
+            Service: cloudformation.sync.codeconnections.amazonaws.com
+          Action: sts:AssumeRole
+      Description: CloudFormation Git sync role
+      Path: /service-role/
+      RoleName: cfn-extras-resource-role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  CfnExtrasResourceSyncPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: CloudFormation Git sync policy
+      ManagedPolicyName: cfn-extras-resource-role-policy
+      Path: /service-role/
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Sid: SyncToCloudFormation
+          Effect: Allow
+          Action:
+          - cloudformation:CreateChangeSet
+          - cloudformation:DeleteChangeSet
+          - cloudformation:DescribeChangeSet
+          - cloudformation:DescribeStackEvents
+          - cloudformation:DescribeStacks
+          - cloudformation:ExecuteChangeSet
+          - cloudformation:GetTemplate
+          - cloudformation:ListChangeSets
+          - cloudformation:ListStacks
+          - cloudformation:ValidateTemplate
+          Resource:
+          - Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/cfn-extras-resource
+          - Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/cfn-extras-resource/*
+        - Sid: PolicyForManagedRules
+          Effect: Allow
+          Action:
+          - events:PutRule
+          - events:PutTargets
+          Resource: '*'
+          Condition:
+            StringEquals:
+              events:ManagedBy:
+              - cloudformation.sync.codeconnections.amazonaws.com
+        - Sid: PolicyForDescribingRule
+          Effect: Allow
+          Action: events:DescribeRule
+          Resource: '*'
+      Roles:
+      - Ref: CfnExtrasResourceSyncRole
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  CfnExtrasResourceBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: The most that a role of the cfn-extras-resource stack can do
+      ManagedPolicyName: cfn-extras-resource-boundary
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Sid: Logs
+          Effect: Allow
+          Action:
+          - logs:CreateLogGroup
+          - logs:CreateLogStream
+          - logs:PutLogEvents
+          Resource: '*'
+        - Sid: Publish
+          Effect: Allow
+          Action: s3:PutObject
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:s3:::cfn-extras-resource/*
+        - Sid: Connections
+          Effect: Allow
+          Action:
+          - codeconnections:GetConnection
+          - codeconnections:GetConnectionToken
+          - codeconnections:UseConnection
+          - codeconnections:GetSyncConfiguration
+          - codeconnections:GetRepositoryLink
+          - codestar-connections:GetConnection
+          - codestar-connections:GetConnectionToken
+          - codestar-connections:UseConnection
+          - codestar-connections:GetSyncConfiguration
+          - codestar-connections:GetRepositoryLink
+          Resource: '*'
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  CfnExtrasResourceDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: cloudformation.amazonaws.com
+          Action: sts:AssumeRole
+      Description: CloudFormation service role for the cfn-extras-resource artifact stack (Git sync).
+      Policies:
+      - PolicyDocument:
+          Version: 2012-10-17
+          Statement:
+          - Sid: ArtifactBucket
+            Effect: Allow
+            Action:
+            - s3:CreateBucket
+            - s3:DeleteBucket
+            - s3:PutBucketPolicy
+            - s3:DeleteBucketPolicy
+            - s3:GetBucketPolicy
+            - s3:PutBucketVersioning
+            - s3:GetBucketVersioning
+            - s3:PutBucketPublicAccessBlock
+            - s3:GetBucketPublicAccessBlock
+            - s3:PutBucketTagging
+            - s3:GetBucketTagging
+            - s3:GetBucketAcl
+            - s3:GetBucketLocation
+            - s3:ListBucket
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:s3:::cfn-extras-resource
+          - Sid: ArtifactObjectRead
+            Effect: Allow
+            Action:
+            - s3:GetObject
+            - s3:GetObjectVersion
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:s3:::cfn-extras-resource/*
+          - Sid: ReadRoles
+            Effect: Allow
+            Action:
+            - iam:GetRole
+            - iam:GetRolePolicy
+            - iam:ListRolePolicies
+            - iam:ListAttachedRolePolicies
+            - iam:TagRole
+            - iam:UntagRole
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cfn-extras-resource-*
+          - Sid: RolesWithTheBoundary
+            Effect: Allow
+            Action:
+            - iam:CreateRole
+            - iam:PutRolePermissionsBoundary
+            - iam:PutRolePolicy
+            - iam:DeleteRolePolicy
+            - iam:AttachRolePolicy
+            - iam:DetachRolePolicy
+            - iam:UpdateAssumeRolePolicy
+            - iam:UpdateRole
+            - iam:UpdateRoleDescription
+            - iam:DeleteRole
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cfn-extras-resource-*
+            Condition:
+              StringEquals:
+                iam:PermissionsBoundary:
+                  Ref: CfnExtrasResourceBoundary
+          - Sid: PassRoles
+            Effect: Allow
+            Action: iam:PassRole
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cfn-extras-resource-*
+            Condition:
+              StringEquals:
+                iam:PassedToService:
+                - codebuild.amazonaws.com
+                - lambda.amazonaws.com
+          - Sid: CodeBuildProject
+            Effect: Allow
+            Action:
+            - codebuild:CreateProject
+            - codebuild:UpdateProject
+            - codebuild:DeleteProject
+            - codebuild:BatchGetProjects
+            - codebuild:CreateWebhook
+            - codebuild:UpdateWebhook
+            - codebuild:DeleteWebhook
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:codebuild:*:${AWS::AccountId}:project/cfn-extras-resource-release
+          - Sid: ConnectionLookupLambda
+            Effect: Allow
+            Action:
+            - lambda:CreateFunction
+            - lambda:GetFunction
+            - lambda:GetFunctionCodeSigningConfig
+            - lambda:GetFunctionRecursionConfig
+            - lambda:GetRuntimeManagementConfig
+            - lambda:UpdateFunctionCode
+            - lambda:UpdateFunctionConfiguration
+            - lambda:PutFunctionRecursionConfig
+            - lambda:PutRuntimeManagementConfig
+            - lambda:DeleteFunction
+            - lambda:TagResource
+            - lambda:UntagResource
+            - lambda:InvokeFunction
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:cfn-extras-resource-*
+          - Sid: UseConnection
+            Effect: Allow
+            Action:
+            - codeconnections:GetConnection
+            - codeconnections:UseConnection
+            - codeconnections:PassConnection
+            - codestar-connections:GetConnection
+            - codestar-connections:UseConnection
+            - codestar-connections:PassConnection
+            Resource: '*'
+          - Sid: ReadConnectionArnParamFallback
+            Effect: Allow
+            Action:
+            - ssm:GetParameters
+            - ssm:GetParameter
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cfn-extras-resource/connection-arn
+        PolicyName: deploy
+      RoleName: cfn-extras-resource-git-sync
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  RiverofbloodLink:
+    Type: AWS::CodeStarConnections::RepositoryLink
+    Properties:
+      ConnectionArn:
+        Ref: MindviewLLCConnection
+      OwnerId: MindviewLLC
+      RepositoryName: riverofblood
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  RiverofbloodSync:
+    Type: AWS::CodeStarConnections::SyncConfiguration
+    Properties:
+      Branch: main
+      ConfigFile: infra/riverofblood-deploy.yaml
+      PublishDeploymentStatus: ENABLED
+      RepositoryLinkId:
+        Fn::GetAtt:
+        - RiverofbloodLink
+        - RepositoryLinkId
+      ResourceName: riverofblood
+      RoleArn:
+        Fn::GetAtt:
+        - RiverofbloodDeployRole
+        - Arn
+      SyncType: CFN_STACK_SYNC
+      TriggerResourceUpdateOn: FILE_CHANGE
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  RiverofbloodServerBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: The most that the riverofblood server's IAM user can do
+      ManagedPolicyName: riverofblood-server-boundary
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Effect: Allow
+          Action:
+          - s3:PutObject
+          - s3:ListMultipartUploadParts
+          - s3:AbortMultipartUpload
+          - s3:GetObject
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:s3:::riverofblood-recordings-*/*
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  RiverofbloodDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service:
+            - cloudformation.amazonaws.com
+            - cloudformation.sync.codeconnections.amazonaws.com
+          Action: sts:AssumeRole
+          Condition:
+            StringEquals:
+              aws:SourceAccount:
+                Ref: AWS::AccountId
+      Description: Git sync and CloudFormation deploy the riverofblood stack as this role
+      Policies:
+      - PolicyDocument:
+          Version: 2012-10-17
+          Statement:
+          - Sid: SyncTheStack
+            Effect: Allow
+            Action:
+            - cloudformation:CreateChangeSet
+            - cloudformation:DeleteChangeSet
+            - cloudformation:DescribeChangeSet
+            - cloudformation:DescribeStackEvents
+            - cloudformation:DescribeStacks
+            - cloudformation:ExecuteChangeSet
+            - cloudformation:GetTemplate
+            - cloudformation:ListChangeSets
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/riverofblood/*
+          - Sid: SyncAnywhere
+            Effect: Allow
+            Action:
+            - cloudformation:ListStacks
+            - cloudformation:ValidateTemplate
+            - events:DescribeRule
+            Resource: '*'
+          - Sid: SyncRules
+            Effect: Allow
+            Action:
+            - events:PutRule
+            - events:PutTargets
+            Resource: '*'
+            Condition:
+              StringEquals:
+                events:ManagedBy: cloudformation.sync.codeconnections.amazonaws.com
+          - Sid: PassItself
+            Effect: Allow
+            Action: iam:PassRole
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:role/riverofblood-deploy
+            Condition:
+              StringEquals:
+                iam:PassedToService: cloudformation.amazonaws.com
+          - Sid: RecordingsBucket
+            Effect: Allow
+            Action:
+            - s3:CreateBucket
+            - s3:ListBucket
+            - s3:GetBucket*
+            - s3:PutBucket*
+            - s3:GetEncryptionConfiguration
+            - s3:PutEncryptionConfiguration
+            - s3:GetLifecycleConfiguration
+            - s3:PutLifecycleConfiguration
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:s3:::riverofblood-recordings-*
+          - Sid: ServerUser
+            Effect: Allow
+            Action:
+            - iam:GetUser
+            - iam:DeleteUser
+            - iam:TagUser
+            - iam:UntagUser
+            - iam:PutUserPolicy
+            - iam:GetUserPolicy
+            - iam:DeleteUserPolicy
+            - iam:ListUserPolicies
+            - iam:ListAttachedUserPolicies
+            - iam:ListGroupsForUser
+            - iam:UpdateUser
+            - iam:ListUserTags
+            - iam:GetLoginProfile
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*
+          - Sid: ServerUserBoundary
+            Effect: Allow
+            Action:
+            - iam:CreateUser
+            - iam:PutUserPermissionsBoundary
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*
+            Condition:
+              StringEquals:
+                iam:PermissionsBoundary:
+                  Ref: RiverofbloodServerBoundary
+        PolicyName: riverofblood-deploy
+      RoleName: riverofblood-deploy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain

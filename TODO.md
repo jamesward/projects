@@ -1,5 +1,15 @@
 # TODO
 
+## AWS bootstrap stack (DESIGN.md 14)
+
+`infra/bootstrap.pkl` describes Git sync for `domains`, `cfn-extras-resource` and `riverofblood`, and narrows each stack's role (FACTORY.md "AWS bootstrap stack"). In order:
+
+1. Import (`./infra/bootstrap-import.py`), then deploy the `boundaries` step: the three boundaries, with the roles as they are.
+2. Merge each project's change, and check its Git sync deploy: `domains` sets `roleBoundaryPolicy = "domains-boundary"` with cfn-pkl-extras 0.2.12, `cfn-extras-resource` puts `cfn-extras-resource-boundary` on its two roles, `riverofblood` puts its boundary on the server's user.
+3. Deploy `bootstrap.yaml`: it takes `AdministratorAccess` off `gitsync-domains` and narrows `cfn-extras-resource-git-sync`. Check a deploy of each afterwards.
+4. One shape for every stack: `riverofblood` has one role for Git sync and the stack, the others the console's two (`gitsync.syncRole` is the shape for a new one). Changing a stack's service role needs an `update-stack --role-arn` of that stack, by hand.
+5. Delete `riverofblood-deployPolicy`, an unattached copy of `riverofblood-deploy`'s policy left from setting it up.
+
 ## Skills over MCP (DESIGN.md 16)
 
 Every repo reads the Skills from the `skills` MCP server, `https://mcp.jamesward.com/`, which serves `jamesward/skills` `main` (since 2026-12; before, the latest release from SkillsJars). Left:
