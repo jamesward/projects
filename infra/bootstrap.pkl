@@ -238,6 +238,10 @@ Resources {
       }
     }
   )
+  // Made here, unlike the others' links, which were made in the console.
+  ["WebjarsFileServiceProdLink"] = gitsync.link("webjars", "webjars-file-service")
+  ["WebjarsFileServiceProdSync"] =
+    gitsync.sync("webjars-file-service-prod", "infra/deploy-prod.yaml", "WebjarsFileServiceProdSyncRole", "FILE_CHANGE")
   ["WebjarsFileServiceProdSyncRole"] =
     gitsync.syncRole("webjars-file-service-prod-sync", "webjars-file-service-prod", ref("WebjarsConnection"))
   // The bucket, which CloudFormation names after its logical id, Bucket.
