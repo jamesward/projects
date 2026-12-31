@@ -20,6 +20,21 @@ local importing = step == "import"
 local before = step != "final"
 
 local kept = gitsync.kept
+
+/// What CloudFormation's AWS::S3::Bucket handler reads on every update (CloudTrail, 2026-12-31). Without them it was refused and went
+/// on, but nothing promises it always will.
+local bucketReads = new Listing {
+  "s3:GetBucket*"
+  "s3:GetEncryptionConfiguration"
+  "s3:GetLifecycleConfiguration"
+  "s3:GetAccelerateConfiguration"
+  "s3:GetAnalyticsConfiguration"
+  "s3:GetIntelligentTieringConfiguration"
+  "s3:GetInventoryConfiguration"
+  "s3:GetMetricsConfiguration"
+  "s3:GetReplicationConfiguration"
+  "s3:ListTagsForResource"
+}
 local function sub(s: String): Mapping = cloudformation.Sub(s)
 
 Description = "bootstrap: Git sync for each stack that deploys from a repository, and the roles it deploys as"
@@ -393,6 +408,7 @@ Resources {
                 "s3:GetBucketAcl"
                 "s3:GetBucketLocation"
                 "s3:ListBucket"
+                when (!before) { ...bucketReads }
               }
               Resource = sub("arn:${AWS::Partition}:s3:::cfn-extras-resource")
             }
@@ -626,6 +642,7 @@ Resources {
                 "s3:PutEncryptionConfiguration"
                 "s3:GetLifecycleConfiguration"
                 "s3:PutLifecycleConfiguration"
+                when (!importing) { ...bucketReads }
               }
               Resource =
                 if (importing) "arn:aws:s3:::riverofblood-*" else sub("arn:${AWS::Partition}:s3:::riverofblood-recordings-*")
