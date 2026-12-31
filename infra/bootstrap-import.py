@@ -63,8 +63,18 @@ def main():
             return [resolve(v) for v in x]
         return x
 
+    def same(x):
+        # IAM doesn't keep the order of a list of values (a role's principals came back in another order), and in a policy it doesn't
+        # matter.
+        if isinstance(x, dict):
+            return {k: same(v) for k, v in x.items()}
+        if isinstance(x, list):
+            items = [same(v) for v in x]
+            return sorted(items) if all(isinstance(v, str) for v in items) else items
+        return x
+
     def check(what, mine, live):
-        if mine != live:
+        if same(mine) != same(live):
             sys.exit(f"{what} differs\n  template: {json.dumps(mine)}\n  on AWS:   {json.dumps(live)}")
         print(f"ok  {what}")
 
