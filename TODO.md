@@ -2,13 +2,12 @@
 
 ## AWS bootstrap stack (DESIGN.md 14)
 
-`infra/bootstrap.pkl` describes Git sync for `domains`, `cfn-extras-resource` and `riverofblood`, and narrows each stack's role (FACTORY.md "AWS bootstrap stack"). In order:
+`infra/bootstrap.pkl` holds Git sync and the deploy roles of `domains`, `cfn-extras-resource` and `riverofblood` (FACTORY.md "AWS bootstrap stack"). Imported, boundaries on every role and user those stacks make, and the deploy roles narrowed, on 2026-12-31. Left:
 
-1. Import (`./infra/bootstrap-import.py`), then deploy the `boundaries` step: the three boundaries, with the roles as they are.
-2. Merge each project's change, and check its Git sync deploy: `domains` sets `roleBoundaryPolicy = "domains-boundary"` with cfn-pkl-extras 0.2.12, `cfn-extras-resource` puts `cfn-extras-resource-boundary` on its two roles, `riverofblood` puts its boundary on the server's user.
-3. Deploy `bootstrap.yaml`: it takes `AdministratorAccess` off `gitsync-domains` and narrows `cfn-extras-resource-git-sync`. Check a deploy of each afterwards.
-4. One shape for every stack: `riverofblood` has one role for Git sync and the stack, the others the console's two (`gitsync.syncRole` is the shape for a new one). Changing a stack's service role needs an `update-stack --role-arn` of that stack, by hand.
-5. Delete `riverofblood-deployPolicy`, an unattached copy of `riverofblood-deploy`'s policy left from setting it up.
+1. Watch the next Git sync deploy of each stack under its narrowed role. The calls of the last deploys, from CloudTrail, are all allowed by the policy simulator, but a deploy that makes a new kind of resource needs its actions in `bootstrap.pkl` first.
+2. One shape for every stack: `riverofblood` has one role for Git sync and the stack, the others the console's two (`gitsync.syncRole` is the shape for a new one). Changing a stack's service role needs an `update-stack --role-arn` of that stack, by hand.
+3. Delete `riverofblood-deployPolicy`, an unattached copy of `riverofblood-deploy`'s policy left from setting it up.
+4. The repository links carry `aws:cloudformation:*` tags of a `bootstrap` stack that no longer exists, from the first, failed import. They can't be removed by hand, and do nothing.
 
 ## Skills over MCP (DESIGN.md 16)
 
