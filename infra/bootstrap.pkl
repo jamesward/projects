@@ -1,60 +1,34 @@
-/// The `bootstrap` stack: what deploys every stack that CloudFormation Git sync deploys from a repository. For each, the repository
-/// link, the sync configuration, the role Git sync makes change sets as, and the role the stack itself runs as (its service role, which
-/// may be the same one). A push to a project's `main` can do only what its role here allows, and this stack is deployed by hand (FACTORY.md
-/// "AWS bootstrap stack"), so no project can widen its own permissions.
-///
-/// It was set up by hand at first, so this stack imports it, and changes it in steps (`step`, below; FACTORY.md says how).
+/// The `bootstrap` stack: what deploys every stack that CloudFormation Git sync deploys from a repository. For each, the sync
+/// configuration, the role Git sync makes change sets as, and the role the stack itself runs as (its service role, which may be the
+/// same one), with the permissions boundary of the IAM roles and users the stack makes. A push to a project's `main` can do only what
+/// its role here allows, and this stack is deployed by hand (FACTORY.md "AWS bootstrap stack"), so no project can widen its own
+/// permissions. The shapes are cfn-pkl-extras' `gitsync.pkl` and `templatePermissions.pkl`.
 amends "@cfn/template.pkl"
 
 import "@cfn/cloudformation.pkl"
 import "@cfn/aws/iam/role.pkl" as iamrole
-import "@cfn/aws/iam/managedpolicy.pkl" as iammanagedpolicy
 import "@cfn-pkl-extras/gitsync.pkl"
+import "@cfn-pkl-extras/templatePermissions.pkl"
 
-/// Which template: `import`, what was set up by hand, to import it; `boundaries`, that with the boundaries, which the projects then
-/// put on their roles while their roles are still what they were; or `final` (the default, `bootstrap.yaml`), with the roles narrowed.
-/// Narrowing a role first would stop the project's deploy that sets the boundaries: a role without one can't be changed.
-local step: "import"|"boundaries"|"final" = read?("prop:step") ?? "final"
-local importing = step == "import"
-/// The deploy roles as they were.
-local before = step != "final"
-
-local kept = gitsync.kept
-
-/// What CloudFormation's AWS::S3::Bucket handler reads on every update (CloudTrail, 2026-12-31). Without them it was refused and went
-/// on, but nothing promises it always will.
-local bucketReads = new Listing {
-  "s3:GetBucket*"
-  "s3:GetEncryptionConfiguration"
-  "s3:GetLifecycleConfiguration"
-  "s3:GetAccelerateConfiguration"
-  "s3:GetAnalyticsConfiguration"
-  "s3:GetIntelligentTieringConfiguration"
-  "s3:GetInventoryConfiguration"
-  "s3:GetMetricsConfiguration"
-  "s3:GetReplicationConfiguration"
-  "s3:ListTagsForResource"
-}
 local function sub(s: String): Mapping = cloudformation.Sub(s)
+local function ref(name: String): Mapping = cloudformation.Ref(name)
+
+// The repository links of the stacks that were set up in the console stay outside this stack: importing them failed (2026-12-31), as
+// CloudFormation's handler for AWS::CodeStarConnections::RepositoryLink answered "Internal Failure" when it updated riverofblood's
+// after tagging it. A link holds only the connection, which is approved in the console anyway.
+local consoleLinked = List("domains", "cfn-extras-resource", "riverofblood")
+local function linkOf(stack: String): String = "\(gitsync.idOf(stack))LinkId"
 
 Description = "bootstrap: Git sync for each stack that deploys from a repository, and the roles it deploys as"
 
-// The repository links stay outside this stack: importing them failed (2026-12-31), as CloudFormation's handler for
-// AWS::CodeStarConnections::RepositoryLink answered "Internal Failure" when it updated riverofblood's after tagging it. A link holds
-// only the connection, which is approved in the console anyway. bootstrap-import.py finds each one's id.
-local stacks = List("domains", "cfn-extras-resource", "riverofblood")
-local function linkOf(stack: String): String = "\(gitsync.idOf(stack))LinkId"
-
 Parameters {
-  when (!importing) {
-    // Approved in the console like the others; Git sync's role for webjars-file-service-prod trusts only it.
-    ["WebjarsConnection"] {
-      Type = "String"
-      AllowedPattern = "arn:aws:codeconnections:.+"
-      Description = "The CodeConnections connection to the GitHub organization webjars"
-    }
+  // Approved in the console like the others; webjars-file-service-prod's link uses it, and its Git sync role trusts only it.
+  ["WebjarsConnection"] {
+    Type = "String"
+    AllowedPattern = "arn:aws:codeconnections:.+"
+    Description = "The CodeConnections connection to the GitHub organization webjars"
   }
-  for (stack in stacks) {
+  for (stack in consoleLinked) {
     [linkOf(stack)] {
       Type = "String"
       AllowedPattern = "[0-9a-f-]{36}"
@@ -64,478 +38,88 @@ Parameters {
 }
 
 Resources {
-  // ---- domains (jamesward/domains): domains, DNS and static sites, from domains.pkl.
+  // ---- domains (jamesward/domains): domains, DNS and static sites, from domains.pkl, which is cfn-pkl-extras' template.pkl with
+  // `roleBoundaryPolicy = "domains-boundary"`.
 
   ["DomainsSync"] = (gitsync.sync("domains", "domains-deploy.yaml", "DomainsSyncRole", "ANY_CHANGE")) {
-    RepositoryLinkId = cloudformation.Ref(linkOf("domains"))
+    RepositoryLinkId = ref(linkOf("domains"))
   }
   ["DomainsSyncRole"] = gitsync.consoleRole("github-jamesward-sync")
   ["DomainsSyncPolicy"] = gitsync.consolePolicy("github-jamesward-sync", "domains", "DomainsSyncRole")
-  when (!importing) {
-    // The most that a role the stack makes can do, whatever its own policy says: the union of what its Lambda functions and
-    // CodeBuild projects call (cfn-extras-resource's handlers and cfn-pkl-extras' build roles). Registering and transferring
-    // domains in is in it, for the Domain function; deleting them or transferring them out isn't.
-    ["DomainsBoundary"] = new iammanagedpolicy.ManagedPolicy {
-      ManagedPolicyName = "domains-boundary"
-      Description = "The most that a role of the domains stack can do"
-      PolicyDocument {
-        Version = "2012-10-17"
-        Statement {
-          new {
-            Sid = "Logs"
-            Effect = "Allow"
-            Action { "logs:CreateLogGroup"; "logs:CreateLogStream"; "logs:PutLogEvents" }
-            Resource = "*"
-          }
-          new {
-            Sid = "Domains"
-            Effect = "Allow"
-            Action {
-              "route53domains:ListDomains"
-              "route53domains:ListOperations"
-              "route53domains:GetDomainDetail"
-              "route53domains:GetOperationDetail"
-              "route53domains:CheckDomainAvailability"
-              "route53domains:CheckDomainTransferability"
-              "route53domains:RegisterDomain"
-              "route53domains:TransferDomain"
-              "route53domains:UpdateDomainNameservers"
-              "route53domains:UpdateDomainContact"
-              "route53domains:EnableDomainAutoRenew"
-              "route53domains:DisableDomainAutoRenew"
-              // Route 53 makes a domain's hosted zone when it registers it, as the caller.
-              "route53:CreateHostedZone"
-            }
-            Resource = "*"
-          }
-          new {
-            // The HostedZoneManager function empties a zone before CloudFormation deletes it.
-            Sid = "Zones"
-            Effect = "Allow"
-            Action {
-              "route53:GetHostedZone"
-              "route53:ListResourceRecordSets"
-              "route53:ChangeResourceRecordSets"
-              "route53:DeleteHostedZone"
-            }
-            Resource = sub("arn:${AWS::Partition}:route53:::hostedzone/*")
-          }
-          new {
-            Sid = "Sites"
-            Effect = "Allow"
-            Action { "s3:PutObject"; "s3:GetObject"; "s3:DeleteObject"; "s3:ListBucket" }
-            Resource { sub("arn:${AWS::Partition}:s3:::domains-*"); sub("arn:${AWS::Partition}:s3:::domains-*/*") }
-          }
-          new {
-            Sid = "Invalidations"
-            Effect = "Allow"
-            Action = "cloudfront:CreateInvalidation"
-            Resource = sub("arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/*")
-          }
-          new {
-            Sid = "Builds"
-            Effect = "Allow"
-            Action { "codebuild:StartBuild"; "codebuild:BatchGetBuilds" }
-            Resource = sub("arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/*")
-          }
-          new {
-            Sid = "Connections"
-            Effect = "Allow"
-            Action {
-              for (svc in List("codeconnections", "codestar-connections")) {
-                for (a in List("GetConnection", "GetConnectionToken", "UseConnection", "GetSyncConfiguration", "GetRepositoryLink")) {
-                  "\(svc):\(a)"
-                }
-              }
-            }
-            Resource = "*"
-          }
-        }
-      }
-    } |> kept
-  }
-  // The stack makes Route 53 hosted zones and records, ACM certificates, CloudFront distributions, functions and origin access
-  // controls, S3 buckets and their policies, CodeBuild projects, Lambda functions and custom resources, and IAM roles for those. The
-  // actions are what CloudFormation's handlers for those types list; a new kind of resource in domains.pkl needs this updated first.
-  // It was AdministratorAccess when it was imported.
-  ["DomainsDeployRole"] = new iamrole.Role {
-    RoleName = "gitsync-domains"
-    Description =
-      if (before) "Allows CloudFormation to create and manage AWS stacks and resources on your behalf."
-      else "CloudFormation deploys the domains stack as this role"
-    AssumeRolePolicyDocument {
-      Version = "2012-10-17"
-      Statement {
-        new {
-          Sid = ""
-          Effect = "Allow"
-          Principal { Service = "cloudformation.amazonaws.com" }
-          Action = "sts:AssumeRole"
-        }
-      }
-    }
-    when (before) {
-      ManagedPolicyArns { sub("arn:${AWS::Partition}:iam::aws:policy/AdministratorAccess") }
-    } else {
-      Policies {
-        new {
-          PolicyName = "deploy"
-          PolicyDocument {
-            Version = "2012-10-17"
-            Statement {
-              new {
-                Sid = "Certificates"
-                Effect = "Allow"
-                Action {
-                  "acm:RequestCertificate"
-                  "acm:DescribeCertificate"
-                  "acm:DeleteCertificate"
-                  "acm:UpdateCertificateOptions"
-                  "acm:AddTagsToCertificate"
-                  "acm:RemoveTagsFromCertificate"
-                  "acm:ListTagsForCertificate"
-                }
-                Resource = "*"
-              }
-              new {
-                Sid = "Distributions"
-                Effect = "Allow"
-                Action {
-                  "cloudfront:CreateDistribution"
-                  "cloudfront:GetDistribution"
-                  "cloudfront:GetDistributionConfig"
-                  "cloudfront:UpdateDistribution"
-                  "cloudfront:UpdateDistributionWithStagingConfig"
-                  "cloudfront:DeleteDistribution"
-                  "cloudfront:CreateFunction"
-                  "cloudfront:DescribeFunction"
-                  "cloudfront:GetFunction"
-                  "cloudfront:UpdateFunction"
-                  "cloudfront:PublishFunction"
-                  "cloudfront:DeleteFunction"
-                  "cloudfront:CreateOriginAccessControl"
-                  "cloudfront:GetOriginAccessControl"
-                  "cloudfront:UpdateOriginAccessControl"
-                  "cloudfront:DeleteOriginAccessControl"
-                  "cloudfront:TagResource"
-                  "cloudfront:UntagResource"
-                  "cloudfront:ListTagsForResource"
-                }
-                Resource = "*"
-              }
-              new {
-                Sid = "Zones"
-                Effect = "Allow"
-                Action {
-                  "route53:CreateHostedZone"
-                  "route53:GetHostedZone"
-                  "route53:ListHostedZones"
-                  "route53:UpdateHostedZoneComment"
-                  "route53:UpdateHostedZoneFeatures"
-                  "route53:DeleteHostedZone"
-                  "route53:ListQueryLoggingConfigs"
-                  "route53:ChangeResourceRecordSets"
-                  "route53:ListResourceRecordSets"
-                  "route53:GetChange"
-                  "route53:ChangeTagsForResource"
-                  "route53:ListTagsForResource"
-                }
-                Resource = "*"
-              }
-              new {
-                Sid = "Buckets"
-                Effect = "Allow"
-                Action {
-                  "s3:CreateBucket"
-                  "s3:DeleteBucket"
-                  "s3:ListBucket"
-                  "s3:GetBucket*"
-                  "s3:PutBucket*"
-                  "s3:DeleteBucketPolicy"
-                  "s3:DeleteBucketWebsite"
-                  "s3:GetEncryptionConfiguration"
-                  "s3:PutEncryptionConfiguration"
-                  "s3:GetLifecycleConfiguration"
-                  "s3:PutLifecycleConfiguration"
-                  "s3:GetAccelerateConfiguration"
-                  "s3:GetAnalyticsConfiguration"
-                  "s3:GetIntelligentTieringConfiguration"
-                  "s3:GetInventoryConfiguration"
-                  "s3:GetMetricsConfiguration"
-                  "s3:GetReplicationConfiguration"
-                  "s3:ListTagsForResource"
-                  "s3:TagResource"
-                  "s3:UntagResource"
-                }
-                Resource = sub("arn:${AWS::Partition}:s3:::domains-*")
-              }
-              new {
-                Sid = "BuildProjects"
-                Effect = "Allow"
-                Action {
-                  "codebuild:CreateProject"
-                  "codebuild:BatchGetProjects"
-                  "codebuild:UpdateProject"
-                  "codebuild:UpdateProjectVisibility"
-                  "codebuild:DeleteProject"
-                  "codebuild:CreateWebhook"
-                  "codebuild:UpdateWebhook"
-                  "codebuild:DeleteWebhook"
-                }
-                Resource = sub("arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/*")
-              }
-              new {
-                // A build project's source is a GitHub repository, through a connection.
-                Sid = "Connections"
-                Effect = "Allow"
-                Action {
-                  for (svc in List("codeconnections", "codestar-connections")) {
-                    for (a in List("GetConnection", "GetConnectionToken", "UseConnection", "PassConnection")) { "\(svc):\(a)" }
-                  }
-                }
-                Resource = "*"
-              }
-              new {
-                Sid = "Functions"
-                Effect = "Allow"
-                Action {
-                  "lambda:CreateFunction"
-                  "lambda:GetFunction"
-                  "lambda:GetFunctionCodeSigningConfig"
-                  "lambda:GetFunctionRecursionConfig"
-                  "lambda:GetRuntimeManagementConfig"
-                  "lambda:UpdateFunctionCode"
-                  "lambda:UpdateFunctionConfiguration"
-                  "lambda:PutFunctionRecursionConfig"
-                  "lambda:PutRuntimeManagementConfig"
-                  "lambda:DeleteFunction"
-                  "lambda:TagResource"
-                  "lambda:UntagResource"
-                  // For the custom resources, whose functions CloudFormation calls as this role.
-                  "lambda:InvokeFunction"
-                }
-                Resource = sub("arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:domains-*")
-              }
-              new {
-                // The custom resources' code, cfn-extras-resource's published artifact.
-                Sid = "FunctionCode"
-                Effect = "Allow"
-                Action { "s3:GetObject"; "s3:GetObjectVersion" }
-                Resource = sub("arn:${AWS::Partition}:s3:::cfn-extras-resource/*")
-              }
-              ...gitsync.boundedRoles(
-                sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:role/domains-*"),
-                cloudformation.Ref("DomainsBoundary"),
-                new Listing { "lambda.amazonaws.com"; "codebuild.amazonaws.com" }
-              )
-            }
-          }
-        }
-      }
-    }
-  } |> kept
+  ["DomainsBoundary"] =
+    gitsync.boundary("domains-boundary", "The most that a role of the domains stack can do", templatePermissions.roleBoundary("domains"))
+  ["DomainsDeployRole"] = gitsync.deployRole("gitsync-domains", "domains", templatePermissions.deploy("domains", ref("DomainsBoundary")))
 
   // ---- cfn-extras-resource (jamesward/cfn-extras-resource): its release bucket, CodeBuild project and connection lookup.
 
   ["CfnExtrasResourceSync"] = (gitsync.sync("cfn-extras-resource", "infra/deploy.yaml", "CfnExtrasResourceSyncRole", "ANY_CHANGE")) {
-    RepositoryLinkId = cloudformation.Ref(linkOf("cfn-extras-resource"))
+    RepositoryLinkId = ref(linkOf("cfn-extras-resource"))
   }
   ["CfnExtrasResourceSyncRole"] = gitsync.consoleRole("cfn-extras-resource-role")
-  ["CfnExtrasResourceSyncPolicy"] = gitsync.consolePolicy("cfn-extras-resource-role", "cfn-extras-resource", "CfnExtrasResourceSyncRole")
-  when (!importing) {
-    // The most that a role the stack makes can do: the CodeBuild project publishes the artifact, and the connection lookup reads
-    // Git sync's configuration.
-    ["CfnExtrasResourceBoundary"] = new iammanagedpolicy.ManagedPolicy {
-      ManagedPolicyName = "cfn-extras-resource-boundary"
-      Description = "The most that a role of the cfn-extras-resource stack can do"
-      PolicyDocument {
-        Version = "2012-10-17"
-        Statement {
-          new {
-            Sid = "Logs"
-            Effect = "Allow"
-            Action { "logs:CreateLogGroup"; "logs:CreateLogStream"; "logs:PutLogEvents" }
-            Resource = "*"
-          }
-          new {
-            Sid = "Publish"
-            Effect = "Allow"
-            Action = "s3:PutObject"
-            Resource = sub("arn:${AWS::Partition}:s3:::cfn-extras-resource/*")
-          }
-          new {
-            Sid = "Connections"
-            Effect = "Allow"
-            Action {
-              for (svc in List("codeconnections", "codestar-connections")) {
-                for (a in List("GetConnection", "GetConnectionToken", "UseConnection", "GetSyncConfiguration", "GetRepositoryLink")) {
-                  "\(svc):\(a)"
-                }
-              }
-            }
-            Resource = "*"
-          }
-        }
-      }
-    } |> kept
-  }
-  ["CfnExtrasResourceDeployRole"] = new iamrole.Role {
-    RoleName = "cfn-extras-resource-git-sync"
-    Description = "CloudFormation service role for the cfn-extras-resource artifact stack (Git sync)."
-    AssumeRolePolicyDocument {
-      Version = "2012-10-17"
-      Statement {
-        new {
-          Effect = "Allow"
-          Principal { Service = "cloudformation.amazonaws.com" }
-          Action = "sts:AssumeRole"
-        }
-      }
-    }
-    Policies {
+  ["CfnExtrasResourceSyncPolicy"] =
+    gitsync.consolePolicy("cfn-extras-resource-role", "cfn-extras-resource", "CfnExtrasResourceSyncRole")
+  // The CodeBuild project publishes the artifact, and the connection lookup reads Git sync's configuration.
+  ["CfnExtrasResourceBoundary"] = gitsync.boundary(
+    "cfn-extras-resource-boundary",
+    "The most that a role of the cfn-extras-resource stack can do",
+    new Listing {
       new {
-        PolicyName = "deploy"
-        PolicyDocument {
-          Version = "2012-10-17"
-          Statement {
-            new {
-              Sid = "ArtifactBucket"
-              Effect = "Allow"
-              Action {
-                "s3:CreateBucket"
-                "s3:DeleteBucket"
-                "s3:PutBucketPolicy"
-                "s3:DeleteBucketPolicy"
-                "s3:GetBucketPolicy"
-                "s3:PutBucketVersioning"
-                "s3:GetBucketVersioning"
-                "s3:PutBucketPublicAccessBlock"
-                "s3:GetBucketPublicAccessBlock"
-                "s3:PutBucketTagging"
-                "s3:GetBucketTagging"
-                "s3:GetBucketAcl"
-                "s3:GetBucketLocation"
-                "s3:ListBucket"
-                when (!before) { ...bucketReads }
-              }
-              Resource = sub("arn:${AWS::Partition}:s3:::cfn-extras-resource")
-            }
-            new {
-              Sid = "ArtifactObjectRead"
-              Effect = "Allow"
-              Action { "s3:GetObject"; "s3:GetObjectVersion" }
-              Resource = sub("arn:${AWS::Partition}:s3:::cfn-extras-resource/*")
-            }
-            when (before) {
-              new {
-                Sid = "BuildRoleManagement"
-                Effect = "Allow"
-                Action {
-                  "iam:CreateRole"
-                  "iam:DeleteRole"
-                  "iam:GetRole"
-                  "iam:UpdateRole"
-                  "iam:PutRolePolicy"
-                  "iam:DeleteRolePolicy"
-                  "iam:GetRolePolicy"
-                  "iam:ListRolePolicies"
-                  "iam:ListAttachedRolePolicies"
-                  "iam:AttachRolePolicy"
-                  "iam:DetachRolePolicy"
-                  "iam:TagRole"
-                  "iam:UntagRole"
-                }
-                Resource = sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cfn-extras-*")
-              }
-              new {
-                Sid = "PassRoleToServices"
-                Effect = "Allow"
-                Action = "iam:PassRole"
-                Resource = sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cfn-extras-*")
-                Condition {
-                  ["StringEquals"] { ["iam:PassedToService"] { "codebuild.amazonaws.com"; "lambda.amazonaws.com" } }
-                }
-              }
-              when (!importing) {
-                // So the stack can put the boundary on its roles.
-                new {
-                  Sid = "GiveTheBoundary"
-                  Effect = "Allow"
-                  Action = "iam:PutRolePermissionsBoundary"
-                  Resource = sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cfn-extras-resource-*")
-                  Condition {
-                    ["StringEquals"] { ["iam:PermissionsBoundary"] = cloudformation.Ref("CfnExtrasResourceBoundary") }
-                  }
-                }
-              }
-            } else {
-              ...gitsync.boundedRoles(
-                sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cfn-extras-resource-*"),
-                cloudformation.Ref("CfnExtrasResourceBoundary"),
-                new Listing { "codebuild.amazonaws.com"; "lambda.amazonaws.com" }
-              )
-            }
-            new {
-              Sid = "CodeBuildProject"
-              Effect = "Allow"
-              Action {
-                "codebuild:CreateProject"
-                "codebuild:UpdateProject"
-                "codebuild:DeleteProject"
-                "codebuild:BatchGetProjects"
-                "codebuild:CreateWebhook"
-                "codebuild:UpdateWebhook"
-                "codebuild:DeleteWebhook"
-              }
-              Resource = sub("arn:${AWS::Partition}:codebuild:*:${AWS::AccountId}:project/cfn-extras-resource-release")
-            }
-            new {
-              Sid = "ConnectionLookupLambda"
-              Effect = "Allow"
-              Action =
-                if (before) "lambda:*"
-                else new Listing {
-                  "lambda:CreateFunction"
-                  "lambda:GetFunction"
-                  "lambda:GetFunctionCodeSigningConfig"
-                  "lambda:GetFunctionRecursionConfig"
-                  "lambda:GetRuntimeManagementConfig"
-                  "lambda:UpdateFunctionCode"
-                  "lambda:UpdateFunctionConfiguration"
-                  "lambda:PutFunctionRecursionConfig"
-                  "lambda:PutRuntimeManagementConfig"
-                  "lambda:DeleteFunction"
-                  "lambda:TagResource"
-                  "lambda:UntagResource"
-                  // The connection lookup, a custom resource, which CloudFormation calls as this role.
-                  "lambda:InvokeFunction"
-                }
-              Resource = sub("arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:cfn-extras-resource-*")
-            }
-            new {
-              Sid = "UseConnection"
-              Effect = "Allow"
-              Action {
-                "codeconnections:GetConnection"
-                "codeconnections:UseConnection"
-                "codeconnections:PassConnection"
-                "codestar-connections:GetConnection"
-                "codestar-connections:UseConnection"
-                "codestar-connections:PassConnection"
-              }
-              Resource = "*"
-            }
-            new {
-              Sid = "ReadConnectionArnParamFallback"
-              Effect = "Allow"
-              Action { "ssm:GetParameters"; "ssm:GetParameter" }
-              Resource = sub("arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cfn-extras-resource/connection-arn")
-            }
-          }
-        }
+        Sid = "Logs"
+        Effect = "Allow"
+        Action { "logs:CreateLogGroup"; "logs:CreateLogStream"; "logs:PutLogEvents" }
+        Resource = "*"
       }
+      new {
+        Sid = "Publish"
+        Effect = "Allow"
+        Action = "s3:PutObject"
+        Resource = sub("arn:${AWS::Partition}:s3:::cfn-extras-resource/*")
+      }
+      gitsync.connectionStatement(
+        "Connections",
+        List("GetConnection", "GetConnectionToken", "UseConnection", "GetSyncConfiguration", "GetRepositoryLink"),
+        new Listing { "*" }
+      )
     }
-  } |> kept
+  )
+  ["CfnExtrasResourceDeployRole"] = gitsync.deployRole("cfn-extras-resource-git-sync", "cfn-extras-resource", new Listing {
+    gitsync.bucketStatement(sub("arn:${AWS::Partition}:s3:::cfn-extras-resource"))
+    new {
+      Sid = "ArtifactObjectRead"
+      Effect = "Allow"
+      Action { "s3:GetObject"; "s3:GetObjectVersion" }
+      Resource = sub("arn:${AWS::Partition}:s3:::cfn-extras-resource/*")
+    }
+    ...gitsync.boundedRoles(
+      sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cfn-extras-resource-*"),
+      ref("CfnExtrasResourceBoundary"),
+      new Listing { "codebuild.amazonaws.com"; "lambda.amazonaws.com" }
+    )
+    new {
+      Sid = "CodeBuildProject"
+      Effect = "Allow"
+      Action {
+        "codebuild:CreateProject"
+        "codebuild:UpdateProject"
+        "codebuild:DeleteProject"
+        "codebuild:BatchGetProjects"
+        "codebuild:CreateWebhook"
+        "codebuild:UpdateWebhook"
+        "codebuild:DeleteWebhook"
+      }
+      Resource = sub("arn:${AWS::Partition}:codebuild:*:${AWS::AccountId}:project/cfn-extras-resource-release")
+    }
+    // The connection lookup, a custom resource.
+    gitsync.functionStatement(sub("arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:cfn-extras-resource-*"))
+    gitsync.connectionStatement("UseConnection", List("GetConnection", "UseConnection", "PassConnection"), new Listing { "*" })
+    new {
+      // infra.pkl's fallback for the connection's ARN, if its artifact is ever unavailable.
+      Sid = "ReadConnectionArnParamFallback"
+      Effect = "Allow"
+      Action { "ssm:GetParameters"; "ssm:GetParameter" }
+      Resource = sub("arn:${AWS::Partition}:ssm:*:${AWS::AccountId}:parameter/cfn-extras-resource/connection-arn")
+    }
+  })
 
   // ---- riverofblood (MindviewLLC/riverofblood): the recordings bucket and the server's IAM user, from infra/riverofblood.pkl.
   //
@@ -543,34 +127,23 @@ Resources {
   // the user only with RiverofbloodServerBoundary, and can't take it off: the server's key can do no more than the boundary allows.
 
   ["RiverofbloodSync"] = (gitsync.sync("riverofblood", "infra/riverofblood-deploy.yaml", "RiverofbloodDeployRole", "FILE_CHANGE")) {
-    RepositoryLinkId = cloudformation.Ref(linkOf("riverofblood"))
+    RepositoryLinkId = ref(linkOf("riverofblood"))
   }
-  when (!importing) {
-    // The most that the server's access key can do, whatever its user's own policy says: what riverofblood.pkl gives it, on the bucket's
-    // objects. riverofblood.pkl names it.
-    ["RiverofbloodServerBoundary"] = new iammanagedpolicy.ManagedPolicy {
-      ManagedPolicyName = "riverofblood-server-boundary"
-      Description = "The most that the riverofblood server's IAM user can do"
-      PolicyDocument {
-        Version = "2012-10-17"
-        Statement {
-          new {
-            Effect = "Allow"
-            Action {
-              "s3:PutObject"
-              "s3:ListMultipartUploadParts"
-              "s3:AbortMultipartUpload"
-              "s3:GetObject"
-            }
-            Resource = sub("arn:${AWS::Partition}:s3:::riverofblood-recordings-*/*")
-          }
-        }
+  // The most that the server's access key can do: what riverofblood.pkl gives it, on the bucket's objects.
+  ["RiverofbloodServerBoundary"] = gitsync.boundary(
+    "riverofblood-server-boundary",
+    "The most that the riverofblood server's IAM user can do",
+    new Listing {
+      new {
+        Effect = "Allow"
+        Action { "s3:PutObject"; "s3:ListMultipartUploadParts"; "s3:AbortMultipartUpload"; "s3:GetObject" }
+        Resource = sub("arn:${AWS::Partition}:s3:::riverofblood-recordings-*/*")
       }
-    } |> kept
-  }
+    }
+  )
   ["RiverofbloodDeployRole"] = new iamrole.Role {
     RoleName = "riverofblood-deploy"
-    when (!importing) { Description = "Git sync and CloudFormation deploy the riverofblood stack as this role" }
+    Description = "Git sync and CloudFormation deploy the riverofblood stack as this role"
     AssumeRolePolicyDocument {
       Version = "2012-10-17"
       Statement {
@@ -581,7 +154,7 @@ Resources {
           }
           Action = "sts:AssumeRole"
           Condition {
-            ["StringEquals"] { ["aws:SourceAccount"] = cloudformation.Ref("AWS::AccountId") }
+            ["StringEquals"] { ["aws:SourceAccount"] = ref("AWS::AccountId") }
           }
         }
       }
@@ -611,11 +184,7 @@ Resources {
             new {
               Sid = "SyncAnywhere"
               Effect = "Allow"
-              Action {
-                "cloudformation:ListStacks"
-                "cloudformation:ValidateTemplate"
-                "events:DescribeRule"
-              }
+              Action { "cloudformation:ListStacks"; "cloudformation:ValidateTemplate"; "events:DescribeRule" }
               Resource = "*"
             }
             new {
@@ -636,131 +205,48 @@ Resources {
                 ["StringEquals"] { ["iam:PassedToService"] = "cloudformation.amazonaws.com" }
               }
             }
-            // The bucket in riverofblood.pkl, which CloudFormation names after its logical id, Recordings. `s3:PutBucket*` includes its
-            // policy and its public access block: the template owns the bucket.
-            new {
-              Sid = "RecordingsBucket"
-              Effect = "Allow"
-              Action {
-                "s3:CreateBucket"
-                "s3:ListBucket"
-                "s3:GetBucket*"
-                "s3:PutBucket*"
-                "s3:GetEncryptionConfiguration"
-                "s3:PutEncryptionConfiguration"
-                "s3:GetLifecycleConfiguration"
-                "s3:PutLifecycleConfiguration"
-                when (!importing) { ...bucketReads }
-              }
-              Resource =
-                if (importing) "arn:aws:s3:::riverofblood-*" else sub("arn:${AWS::Partition}:s3:::riverofblood-recordings-*")
-            }
-            when (importing) {
-              new {
-                Sid = "ServerUser"
-                Effect = "Allow"
-                Action {
-                  "iam:CreateUser"
-                  "iam:GetUser"
-                  "iam:DeleteUser"
-                  "iam:TagUser"
-                  "iam:UntagUser"
-                  "iam:PutUserPolicy"
-                  "iam:GetUserPolicy"
-                  "iam:DeleteUserPolicy"
-                  "iam:ListUserPolicies"
-                  "iam:ListAttachedUserPolicies"
-                  "iam:ListGroupsForUser"
-                }
-                Resource = sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*")
-              }
-            } else {
-              ...gitsync.boundedUsers(
-                sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*"),
-                cloudformation.Ref("RiverofbloodServerBoundary")
-              )
-            }
+            // The bucket in riverofblood.pkl, which CloudFormation names after its logical id, Recordings.
+            gitsync.bucketStatement(sub("arn:${AWS::Partition}:s3:::riverofblood-recordings-*"))
+            ...gitsync.boundedUsers(
+              sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*"),
+              ref("RiverofbloodServerBoundary")
+            )
           }
         }
       }
     }
-  } |> kept
+  } |> gitsync.kept
 
-  when (!importing) {
-    // ---- webjars-file-service-prod (webjars/webjars-file-service): the S3 bucket of webjar files and the service's IAM user, from
-    // infra/aws.pkl. It was deployed by hand (infra/deploy.sh) until 2026-12-31: this stack made its roles and boundary, and the stack
-    // was given its role with `update-stack --role-arn`, rather than any of it being imported.
+  // ---- webjars-file-service-prod (webjars/webjars-file-service): the S3 bucket of webjar files and the service's IAM user, from
+  // infra/aws.pkl. It was deployed by hand (infra/deploy.sh) until 2026-12-31: this stack made its roles, boundary, link and sync
+  // configuration, and the stack was given its role with `update-stack --role-arn`, rather than any of it being imported.
 
-    // The most that the service's access key can do: what infra/aws.pkl gives it, on every webjars-file-service-<env> bucket (the
-    // template makes the user with this boundary in every stack, `local` too).
-    ["WebjarsFileServiceBoundary"] = new iammanagedpolicy.ManagedPolicy {
-      ManagedPolicyName = "webjars-file-service-boundary"
-      Description = "The most that a webjars-file-service IAM user can do"
-      PolicyDocument {
-        Version = "2012-10-17"
-        Statement {
-          new {
-            Effect = "Allow"
-            Action { "s3:GetObject"; "s3:PutObject" }
-            Resource = sub("arn:${AWS::Partition}:s3:::webjars-file-service-*-bucket-*/*")
-          }
-          new {
-            Effect = "Allow"
-            Action = "s3:ListBucket"
-            Resource = sub("arn:${AWS::Partition}:s3:::webjars-file-service-*-bucket-*")
-          }
-        }
+  // The most that the service's access key can do: what infra/aws.pkl gives it, on every webjars-file-service-<env> bucket.
+  ["WebjarsFileServiceBoundary"] = gitsync.boundary(
+    "webjars-file-service-boundary",
+    "The most that a webjars-file-service IAM user can do",
+    new Listing {
+      new {
+        Effect = "Allow"
+        Action { "s3:GetObject"; "s3:PutObject" }
+        Resource = sub("arn:${AWS::Partition}:s3:::webjars-file-service-*-bucket-*/*")
       }
-    } |> kept
-    ["WebjarsFileServiceProdSyncRole"] =
-      gitsync.syncRole("webjars-file-service-prod-sync", "webjars-file-service-prod", cloudformation.Ref("WebjarsConnection"))
-    ["WebjarsFileServiceProdDeployRole"] = new iamrole.Role {
-      RoleName = "webjars-file-service-prod-deploy"
-      Description = "CloudFormation deploys the webjars-file-service-prod stack as this role"
-      AssumeRolePolicyDocument {
-        Version = "2012-10-17"
-        Statement {
-          new {
-            Effect = "Allow"
-            Principal { Service = "cloudformation.amazonaws.com" }
-            Action = "sts:AssumeRole"
-            Condition {
-              ["StringEquals"] { ["aws:SourceAccount"] = cloudformation.Ref("AWS::AccountId") }
-            }
-          }
-        }
+      new {
+        Effect = "Allow"
+        Action = "s3:ListBucket"
+        Resource = sub("arn:${AWS::Partition}:s3:::webjars-file-service-*-bucket-*")
       }
-      Policies {
-        new {
-          PolicyName = "deploy"
-          PolicyDocument {
-            Version = "2012-10-17"
-            Statement {
-              // The bucket, which CloudFormation names after its logical id, Bucket. The template owns its policy and public access
-              // block.
-              new {
-                Sid = "Bucket"
-                Effect = "Allow"
-                Action {
-                  "s3:CreateBucket"
-                  "s3:ListBucket"
-                  "s3:PutBucket*"
-                  "s3:PutEncryptionConfiguration"
-                  "s3:PutLifecycleConfiguration"
-                  "s3:DeleteBucketPolicy"
-                  ...bucketReads
-                }
-                Resource = sub("arn:${AWS::Partition}:s3:::webjars-file-service-prod-bucket-*")
-              }
-              ...gitsync.boundedUsers(
-                sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/webjars-file-service-prod-User-*"),
-                cloudformation.Ref("WebjarsFileServiceBoundary")
-              )
-            }
-          }
-        }
-      }
-    } |> kept
-
-  }
+    }
+  )
+  ["WebjarsFileServiceProdSyncRole"] =
+    gitsync.syncRole("webjars-file-service-prod-sync", "webjars-file-service-prod", ref("WebjarsConnection"))
+  // The bucket, which CloudFormation names after its logical id, Bucket.
+  ["WebjarsFileServiceProdDeployRole"] =
+    gitsync.deployRole("webjars-file-service-prod-deploy", "webjars-file-service-prod", new Listing {
+      gitsync.bucketStatement(sub("arn:${AWS::Partition}:s3:::webjars-file-service-prod-bucket-*"))
+      ...gitsync.boundedUsers(
+        sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/webjars-file-service-prod-User-*"),
+        ref("WebjarsFileServiceBoundary")
+      )
+    })
 }
