@@ -46,6 +46,14 @@ local stacks = List("domains", "cfn-extras-resource", "riverofblood")
 local function linkOf(stack: String): String = "\(gitsync.idOf(stack))LinkId"
 
 Parameters {
+  when (!importing) {
+    // Approved in the console like the others; Git sync's role for webjars-file-service-prod trusts only it.
+    ["WebjarsConnection"] {
+      Type = "String"
+      AllowedPattern = "arn:aws:codeconnections:.+"
+      Description = "The CodeConnections connection to the GitHub organization webjars"
+    }
+  }
   for (stack in stacks) {
     [linkOf(stack)] {
       Type = "String"
@@ -647,46 +655,112 @@ Resources {
               Resource =
                 if (importing) "arn:aws:s3:::riverofblood-*" else sub("arn:${AWS::Partition}:s3:::riverofblood-recordings-*")
             }
-            new {
-              Sid = "ServerUser"
-              Effect = "Allow"
-              Action {
-                // Now only with the boundary, below.
-                when (importing) { "iam:CreateUser" }
-                "iam:GetUser"
-                "iam:DeleteUser"
-                "iam:TagUser"
-                "iam:UntagUser"
-                "iam:PutUserPolicy"
-                "iam:GetUserPolicy"
-                "iam:DeleteUserPolicy"
-                "iam:ListUserPolicies"
-                "iam:ListAttachedUserPolicies"
-                "iam:ListGroupsForUser"
-                // What else CloudFormation's AWS::IAM::User handler lists for an update.
-                when (!importing) {
-                  "iam:UpdateUser"
-                  "iam:ListUserTags"
-                  "iam:GetLoginProfile"
-                }
-              }
-              Resource = sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*")
-            }
-            when (!importing) {
-              // A user is made, and its boundary set, only with the boundary. Nothing here takes a boundary off.
+            when (importing) {
               new {
-                Sid = "ServerUserBoundary"
+                Sid = "ServerUser"
                 Effect = "Allow"
-                Action { "iam:CreateUser"; "iam:PutUserPermissionsBoundary" }
-                Resource = sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*")
-                Condition {
-                  ["StringEquals"] { ["iam:PermissionsBoundary"] = cloudformation.Ref("RiverofbloodServerBoundary") }
+                Action {
+                  "iam:CreateUser"
+                  "iam:GetUser"
+                  "iam:DeleteUser"
+                  "iam:TagUser"
+                  "iam:UntagUser"
+                  "iam:PutUserPolicy"
+                  "iam:GetUserPolicy"
+                  "iam:DeleteUserPolicy"
+                  "iam:ListUserPolicies"
+                  "iam:ListAttachedUserPolicies"
+                  "iam:ListGroupsForUser"
                 }
+                Resource = sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*")
               }
+            } else {
+              ...gitsync.boundedUsers(
+                sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*"),
+                cloudformation.Ref("RiverofbloodServerBoundary")
+              )
             }
           }
         }
       }
     }
   } |> kept
+
+  when (!importing) {
+    // ---- webjars-file-service-prod (webjars/webjars-file-service): the S3 bucket of webjar files and the service's IAM user, from
+    // infra/aws.pkl. It was deployed by hand (infra/deploy.sh) until 2026-12-31: this stack made its roles and boundary, and the stack
+    // was given its role with `update-stack --role-arn`, rather than any of it being imported.
+
+    // The most that the service's access key can do: what infra/aws.pkl gives it, on every webjars-file-service-<env> bucket (the
+    // template makes the user with this boundary in every stack, `local` too).
+    ["WebjarsFileServiceBoundary"] = new iammanagedpolicy.ManagedPolicy {
+      ManagedPolicyName = "webjars-file-service-boundary"
+      Description = "The most that a webjars-file-service IAM user can do"
+      PolicyDocument {
+        Version = "2012-10-17"
+        Statement {
+          new {
+            Effect = "Allow"
+            Action { "s3:GetObject"; "s3:PutObject" }
+            Resource = sub("arn:${AWS::Partition}:s3:::webjars-file-service-*-bucket-*/*")
+          }
+          new {
+            Effect = "Allow"
+            Action = "s3:ListBucket"
+            Resource = sub("arn:${AWS::Partition}:s3:::webjars-file-service-*-bucket-*")
+          }
+        }
+      }
+    } |> kept
+    ["WebjarsFileServiceProdSyncRole"] =
+      gitsync.syncRole("webjars-file-service-prod-sync", "webjars-file-service-prod", cloudformation.Ref("WebjarsConnection"))
+    ["WebjarsFileServiceProdDeployRole"] = new iamrole.Role {
+      RoleName = "webjars-file-service-prod-deploy"
+      Description = "CloudFormation deploys the webjars-file-service-prod stack as this role"
+      AssumeRolePolicyDocument {
+        Version = "2012-10-17"
+        Statement {
+          new {
+            Effect = "Allow"
+            Principal { Service = "cloudformation.amazonaws.com" }
+            Action = "sts:AssumeRole"
+            Condition {
+              ["StringEquals"] { ["aws:SourceAccount"] = cloudformation.Ref("AWS::AccountId") }
+            }
+          }
+        }
+      }
+      Policies {
+        new {
+          PolicyName = "deploy"
+          PolicyDocument {
+            Version = "2012-10-17"
+            Statement {
+              // The bucket, which CloudFormation names after its logical id, Bucket. The template owns its policy and public access
+              // block.
+              new {
+                Sid = "Bucket"
+                Effect = "Allow"
+                Action {
+                  "s3:CreateBucket"
+                  "s3:ListBucket"
+                  "s3:PutBucket*"
+                  "s3:PutEncryptionConfiguration"
+                  "s3:PutLifecycleConfiguration"
+                  "s3:DeleteBucketPolicy"
+                  ...bucketReads
+                }
+                Resource = sub("arn:${AWS::Partition}:s3:::webjars-file-service-prod-bucket-*")
+              }
+              ...gitsync.boundedUsers(
+                sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/webjars-file-service-prod-User-*"),
+                cloudformation.Ref("WebjarsFileServiceBoundary")
+              )
+            }
+          }
+        }
+      }
+    } |> kept
+
+  }
 }

@@ -1,6 +1,10 @@
 Description: 'bootstrap: Git sync for each stack that deploys from a repository, and the roles it deploys as'
 AWSTemplateFormatVersion: 2010-09-09
 Parameters:
+  WebjarsConnection:
+    Type: String
+    Description: The CodeConnections connection to the GitHub organization webjars
+    AllowedPattern: arn:aws:codeconnections:.+
   DomainsLinkId:
     Type: String
     Description: The repository link that Git sync deploys the domains stack from
@@ -740,36 +744,204 @@ Resources:
             - s3:ListTagsForResource
             Resource:
               Fn::Sub: arn:${AWS::Partition}:s3:::riverofblood-recordings-*
-          - Sid: ServerUser
+          - Sid: ReadUsers
             Effect: Allow
             Action:
             - iam:GetUser
-            - iam:DeleteUser
-            - iam:TagUser
-            - iam:UntagUser
-            - iam:PutUserPolicy
+            - iam:GetLoginProfile
             - iam:GetUserPolicy
-            - iam:DeleteUserPolicy
             - iam:ListUserPolicies
             - iam:ListAttachedUserPolicies
             - iam:ListGroupsForUser
-            - iam:UpdateUser
             - iam:ListUserTags
-            - iam:GetLoginProfile
+            - iam:TagUser
+            - iam:UntagUser
+            - iam:UpdateUser
+            - iam:DeleteUser
             Resource:
               Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*
-          - Sid: ServerUserBoundary
+          - Sid: UsersWithTheBoundary
             Effect: Allow
             Action:
             - iam:CreateUser
             - iam:PutUserPermissionsBoundary
+            - iam:PutUserPolicy
+            - iam:DeleteUserPolicy
+            - iam:AttachUserPolicy
+            - iam:DetachUserPolicy
             Resource:
               Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:user/riverofblood-*
             Condition:
               StringEquals:
                 iam:PermissionsBoundary:
                   Ref: RiverofbloodServerBoundary
+          - Sid: ReadTheUsersBoundary
+            Effect: Allow
+            Action:
+            - iam:GetPolicy
+            - iam:GetPolicyVersion
+            - iam:ListEntitiesForPolicy
+            Resource:
+              Ref: RiverofbloodServerBoundary
         PolicyName: riverofblood-deploy
       RoleName: riverofblood-deploy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  WebjarsFileServiceBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: The most that a webjars-file-service IAM user can do
+      ManagedPolicyName: webjars-file-service-boundary
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Effect: Allow
+          Action:
+          - s3:GetObject
+          - s3:PutObject
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:s3:::webjars-file-service-*-bucket-*/*
+        - Effect: Allow
+          Action: s3:ListBucket
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:s3:::webjars-file-service-*-bucket-*
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  WebjarsFileServiceProdSyncRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: cloudformation.sync.codeconnections.amazonaws.com
+          Action: sts:AssumeRole
+          Condition:
+            StringEquals:
+              aws:SourceAccount:
+                Ref: AWS::AccountId
+            ArnLike:
+              aws:SourceArn:
+                Ref: WebjarsConnection
+      Description: Git sync makes and runs the change sets of the webjars-file-service-prod stack as this role
+      Policies:
+      - PolicyDocument:
+          Version: 2012-10-17
+          Statement:
+          - Sid: SyncTheStack
+            Effect: Allow
+            Action:
+            - cloudformation:CreateChangeSet
+            - cloudformation:DeleteChangeSet
+            - cloudformation:DescribeChangeSet
+            - cloudformation:DescribeStackEvents
+            - cloudformation:DescribeStacks
+            - cloudformation:ExecuteChangeSet
+            - cloudformation:GetTemplate
+            - cloudformation:ListChangeSets
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/webjars-file-service-prod/*
+          - Sid: SyncAnywhere
+            Effect: Allow
+            Action:
+            - cloudformation:ListStacks
+            - cloudformation:ValidateTemplate
+            - events:DescribeRule
+            Resource: '*'
+          - Sid: SyncRules
+            Effect: Allow
+            Action:
+            - events:PutRule
+            - events:PutTargets
+            Resource: '*'
+            Condition:
+              StringEquals:
+                events:ManagedBy: cloudformation.sync.codeconnections.amazonaws.com
+        PolicyName: sync
+      RoleName: webjars-file-service-prod-sync
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  WebjarsFileServiceProdDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: cloudformation.amazonaws.com
+          Action: sts:AssumeRole
+          Condition:
+            StringEquals:
+              aws:SourceAccount:
+                Ref: AWS::AccountId
+      Description: CloudFormation deploys the webjars-file-service-prod stack as this role
+      Policies:
+      - PolicyDocument:
+          Version: 2012-10-17
+          Statement:
+          - Sid: Bucket
+            Effect: Allow
+            Action:
+            - s3:CreateBucket
+            - s3:ListBucket
+            - s3:PutBucket*
+            - s3:PutEncryptionConfiguration
+            - s3:PutLifecycleConfiguration
+            - s3:DeleteBucketPolicy
+            - s3:GetBucket*
+            - s3:GetEncryptionConfiguration
+            - s3:GetLifecycleConfiguration
+            - s3:GetAccelerateConfiguration
+            - s3:GetAnalyticsConfiguration
+            - s3:GetIntelligentTieringConfiguration
+            - s3:GetInventoryConfiguration
+            - s3:GetMetricsConfiguration
+            - s3:GetReplicationConfiguration
+            - s3:ListTagsForResource
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:s3:::webjars-file-service-prod-bucket-*
+          - Sid: ReadUsers
+            Effect: Allow
+            Action:
+            - iam:GetUser
+            - iam:GetLoginProfile
+            - iam:GetUserPolicy
+            - iam:ListUserPolicies
+            - iam:ListAttachedUserPolicies
+            - iam:ListGroupsForUser
+            - iam:ListUserTags
+            - iam:TagUser
+            - iam:UntagUser
+            - iam:UpdateUser
+            - iam:DeleteUser
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:user/webjars-file-service-prod-User-*
+          - Sid: UsersWithTheBoundary
+            Effect: Allow
+            Action:
+            - iam:CreateUser
+            - iam:PutUserPermissionsBoundary
+            - iam:PutUserPolicy
+            - iam:DeleteUserPolicy
+            - iam:AttachUserPolicy
+            - iam:DetachUserPolicy
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:user/webjars-file-service-prod-User-*
+            Condition:
+              StringEquals:
+                iam:PermissionsBoundary:
+                  Ref: WebjarsFileServiceBoundary
+          - Sid: ReadTheUsersBoundary
+            Effect: Allow
+            Action:
+            - iam:GetPolicy
+            - iam:GetPolicyVersion
+            - iam:ListEntitiesForPolicy
+            Resource:
+              Ref: WebjarsFileServiceBoundary
+        PolicyName: deploy
+      RoleName: webjars-file-service-prod-deploy
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
