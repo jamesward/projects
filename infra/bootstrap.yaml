@@ -818,6 +818,34 @@ Resources:
             Fn::Sub: arn:${AWS::Partition}:s3:::webjars-file-service-*-bucket-*
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
+  WebjarsFileServiceProdLink:
+    Type: AWS::CodeStarConnections::RepositoryLink
+    Properties:
+      ConnectionArn:
+        Ref: WebjarsConnection
+      OwnerId: webjars
+      RepositoryName: webjars-file-service
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  WebjarsFileServiceProdSync:
+    Type: AWS::CodeStarConnections::SyncConfiguration
+    Properties:
+      Branch: main
+      ConfigFile: infra/deploy-prod.yaml
+      PublishDeploymentStatus: ENABLED
+      RepositoryLinkId:
+        Fn::GetAtt:
+        - WebjarsFileServiceProdLink
+        - RepositoryLinkId
+      ResourceName: webjars-file-service-prod
+      RoleArn:
+        Fn::GetAtt:
+        - WebjarsFileServiceProdSyncRole
+        - Arn
+      SyncType: CFN_STACK_SYNC
+      TriggerResourceUpdateOn: FILE_CHANGE
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
   WebjarsFileServiceProdSyncRole:
     Type: AWS::IAM::Role
     Properties:
