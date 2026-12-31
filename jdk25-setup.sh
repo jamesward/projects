@@ -17,7 +17,7 @@ if [ "$APT_OK" = 1 ]; then timeout 180 apt-get install -y -qq -o Acquire::http::
 # --- Scala Native toolchain: the packages buildpack-scala-native installs on Heroku, so Scala Native projects (json-paste) can run nativeLink; liburing-dev makes kyo-net's io_uring shim real (projects#103) ---
 if [ "$APT_OK" = 1 ]; then timeout 240 apt-get install -y -qq -o Acquire::http::Timeout=20 clang libssl-dev liburing-dev zlib1g-dev || echo "Scala Native toolchain install failed (non-fatal)"; else echo "apt unavailable; skipping the Scala Native toolchain (non-fatal)"; fi
 
-# --- Blood: Blood repos build with `blood`, which compiles through Clang (installed above) and links with lld. The installer puts the latest release in ~/.blood. `blood` on PATH is a wrapper that runs whatever version the project pins (`toolchain:` in the nearest workspace.blood, else package.blood), downloading it on first use: on its own, a newer `blood` refuses pins below its minimum (0.0.23 refuses anything older; jamesward/skills#107) and doesn't download when run by an agent. A BLOOD_TOOLCHAIN that is already set wins ---
+# --- Blood: Blood repos build with `blood`, which compiles through Clang (installed above) and links with lld. The installer puts the latest release in ~/.blood. `blood` on PATH is a wrapper that runs whatever version the project pins (`toolchain:` in the nearest workspace.blood, else package.blood), installing it first when it's missing (only some commands download it themselves; `--version` doesn't, #134): on its own, a newer `blood` refuses pins below its minimum (0.0.23 refuses anything older; jamesward/skills#107) and doesn't download when run by an agent. A BLOOD_TOOLCHAIN that is already set wins ---
 if [ "$APT_OK" = 1 ]; then timeout 120 apt-get install -y -qq -o Acquire::http::Timeout=20 lld || echo "lld install failed (non-fatal)"; fi
 BLOOD_WRAPPER="$(cat <<'EOF'
 #!/bin/sh
@@ -34,6 +34,10 @@ if [ -z "${BLOOD_TOOLCHAIN:-}" ]; then
   [ -z "$version" ] || export BLOOD_TOOLCHAIN="$version"
 fi
 export BLOOD_TOOLCHAIN_AUTO="${BLOOD_TOOLCHAIN_AUTO:-1}"
+case "${BLOOD_TOOLCHAIN:-}" in
+  [0-9]*) [ "$BLOOD_TOOLCHAIN_AUTO" != 1 ] || [ -d "$HOME/.blood/toolchains/v$BLOOD_TOOLCHAIN" ] ||
+    BLOOD_TOOLCHAIN=local "$HOME/.blood/bin/blood" toolchain install "$BLOOD_TOOLCHAIN" >&2 ;;
+esac
 exec "$HOME/.blood/bin/blood" "$@"
 EOF
 )"
