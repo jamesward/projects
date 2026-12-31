@@ -170,7 +170,8 @@ Resources:
           - codestar-connections:UseConnection
           - codestar-connections:GetSyncConfiguration
           - codestar-connections:GetRepositoryLink
-          Resource: '*'
+          Resource:
+          - '*'
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
   DomainsDeployRole:
@@ -179,11 +180,14 @@ Resources:
       AssumeRolePolicyDocument:
         Version: 2012-10-17
         Statement:
-        - Sid: ''
-          Effect: Allow
+        - Effect: Allow
           Principal:
             Service: cloudformation.amazonaws.com
           Action: sts:AssumeRole
+          Condition:
+            StringEquals:
+              aws:SourceAccount:
+                Ref: AWS::AccountId
       Description: CloudFormation deploys the domains stack as this role
       Policies:
       - PolicyDocument:
@@ -243,7 +247,6 @@ Resources:
             Effect: Allow
             Action:
             - s3:CreateBucket
-            - s3:DeleteBucket
             - s3:ListBucket
             - s3:GetBucket*
             - s3:PutBucket*
@@ -262,6 +265,11 @@ Resources:
             - s3:ListTagsForResource
             - s3:TagResource
             - s3:UntagResource
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:s3:::domains-*
+          - Sid: RemoveSites
+            Effect: Allow
+            Action: s3:DeleteBucket
             Resource:
               Fn::Sub: arn:${AWS::Partition}:s3:::domains-*
           - Sid: BuildProjects
@@ -288,7 +296,8 @@ Resources:
             - codestar-connections:GetConnectionToken
             - codestar-connections:UseConnection
             - codestar-connections:PassConnection
-            Resource: '*'
+            Resource:
+            - '*'
           - Sid: Functions
             Effect: Allow
             Action:
@@ -475,7 +484,8 @@ Resources:
           - codestar-connections:UseConnection
           - codestar-connections:GetSyncConfiguration
           - codestar-connections:GetRepositoryLink
-          Resource: '*'
+          Resource:
+          - '*'
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
   CfnExtrasResourceDeployRole:
@@ -488,31 +498,28 @@ Resources:
           Principal:
             Service: cloudformation.amazonaws.com
           Action: sts:AssumeRole
-      Description: CloudFormation service role for the cfn-extras-resource artifact stack (Git sync).
+          Condition:
+            StringEquals:
+              aws:SourceAccount:
+                Ref: AWS::AccountId
+      Description: CloudFormation deploys the cfn-extras-resource stack as this role
       Policies:
       - PolicyDocument:
           Version: 2012-10-17
           Statement:
-          - Sid: ArtifactBucket
+          - Sid: Buckets
             Effect: Allow
             Action:
             - s3:CreateBucket
-            - s3:DeleteBucket
-            - s3:PutBucketPolicy
-            - s3:DeleteBucketPolicy
-            - s3:GetBucketPolicy
-            - s3:PutBucketVersioning
-            - s3:GetBucketVersioning
-            - s3:PutBucketPublicAccessBlock
-            - s3:GetBucketPublicAccessBlock
-            - s3:PutBucketTagging
-            - s3:GetBucketTagging
-            - s3:GetBucketAcl
-            - s3:GetBucketLocation
             - s3:ListBucket
             - s3:GetBucket*
+            - s3:PutBucket*
+            - s3:DeleteBucketPolicy
+            - s3:DeleteBucketWebsite
             - s3:GetEncryptionConfiguration
+            - s3:PutEncryptionConfiguration
             - s3:GetLifecycleConfiguration
+            - s3:PutLifecycleConfiguration
             - s3:GetAccelerateConfiguration
             - s3:GetAnalyticsConfiguration
             - s3:GetIntelligentTieringConfiguration
@@ -520,6 +527,8 @@ Resources:
             - s3:GetMetricsConfiguration
             - s3:GetReplicationConfiguration
             - s3:ListTagsForResource
+            - s3:TagResource
+            - s3:UntagResource
             Resource:
               Fn::Sub: arn:${AWS::Partition}:s3:::cfn-extras-resource
           - Sid: ArtifactObjectRead
@@ -589,7 +598,7 @@ Resources:
             - codebuild:DeleteWebhook
             Resource:
               Fn::Sub: arn:${AWS::Partition}:codebuild:*:${AWS::AccountId}:project/cfn-extras-resource-release
-          - Sid: ConnectionLookupLambda
+          - Sid: Functions
             Effect: Allow
             Action:
             - lambda:CreateFunction
@@ -616,7 +625,8 @@ Resources:
             - codestar-connections:GetConnection
             - codestar-connections:UseConnection
             - codestar-connections:PassConnection
-            Resource: '*'
+            Resource:
+            - '*'
           - Sid: ReadConnectionArnParamFallback
             Effect: Allow
             Action:
@@ -721,20 +731,19 @@ Resources:
             Condition:
               StringEquals:
                 iam:PassedToService: cloudformation.amazonaws.com
-          - Sid: RecordingsBucket
+          - Sid: Buckets
             Effect: Allow
             Action:
             - s3:CreateBucket
             - s3:ListBucket
             - s3:GetBucket*
             - s3:PutBucket*
+            - s3:DeleteBucketPolicy
+            - s3:DeleteBucketWebsite
             - s3:GetEncryptionConfiguration
             - s3:PutEncryptionConfiguration
             - s3:GetLifecycleConfiguration
             - s3:PutLifecycleConfiguration
-            - s3:GetBucket*
-            - s3:GetEncryptionConfiguration
-            - s3:GetLifecycleConfiguration
             - s3:GetAccelerateConfiguration
             - s3:GetAnalyticsConfiguration
             - s3:GetIntelligentTieringConfiguration
@@ -742,6 +751,8 @@ Resources:
             - s3:GetMetricsConfiguration
             - s3:GetReplicationConfiguration
             - s3:ListTagsForResource
+            - s3:TagResource
+            - s3:UntagResource
             Resource:
               Fn::Sub: arn:${AWS::Partition}:s3:::riverofblood-recordings-*
           - Sid: ReadUsers
@@ -881,18 +892,19 @@ Resources:
       - PolicyDocument:
           Version: 2012-10-17
           Statement:
-          - Sid: Bucket
+          - Sid: Buckets
             Effect: Allow
             Action:
             - s3:CreateBucket
             - s3:ListBucket
-            - s3:PutBucket*
-            - s3:PutEncryptionConfiguration
-            - s3:PutLifecycleConfiguration
-            - s3:DeleteBucketPolicy
             - s3:GetBucket*
+            - s3:PutBucket*
+            - s3:DeleteBucketPolicy
+            - s3:DeleteBucketWebsite
             - s3:GetEncryptionConfiguration
+            - s3:PutEncryptionConfiguration
             - s3:GetLifecycleConfiguration
+            - s3:PutLifecycleConfiguration
             - s3:GetAccelerateConfiguration
             - s3:GetAnalyticsConfiguration
             - s3:GetIntelligentTieringConfiguration
@@ -900,6 +912,8 @@ Resources:
             - s3:GetMetricsConfiguration
             - s3:GetReplicationConfiguration
             - s3:ListTagsForResource
+            - s3:TagResource
+            - s3:UntagResource
             Resource:
               Fn::Sub: arn:${AWS::Partition}:s3:::webjars-file-service-prod-bucket-*
           - Sid: ReadUsers

@@ -2,11 +2,17 @@
 
 ## AWS bootstrap stack (DESIGN.md 14)
 
-`infra/bootstrap.pkl` holds Git sync and the deploy roles of `domains`, `cfn-extras-resource` and `riverofblood` (FACTORY.md "AWS bootstrap stack"). Imported, boundaries on every role and user those stacks make, and the deploy roles narrowed, on 2026-12-31. Left:
+`infra/bootstrap.pkl` holds Git sync and the deploy roles of `domains`, `cfn-extras-resource`, `riverofblood` and `webjars-file-service-prod` (FACTORY.md "AWS bootstrap stack"). Left:
 
-1. Watch the next Git sync deploy of each stack under its narrowed role. The calls of the last deploys, from CloudTrail, are all allowed by the policy simulator, but a deploy that makes a new kind of resource needs its actions in `bootstrap.pkl` first.
-2. One shape for every stack: `riverofblood` has one role for Git sync and the stack, the others the console's two (`gitsync.syncRole` is the shape for a new one). Changing a stack's service role needs an `update-stack --role-arn` of that stack, by hand.
-3. Delete `riverofblood-deployPolicy`, an unattached copy of `riverofblood-deploy`'s policy left from setting it up.
+1. `webjars-file-service-prod`: once the `webjars` connection is approved, add its link and sync configuration to `bootstrap.pkl` (after `WebjarsFileServiceBoundary`), deploy, merge webjars/webjars-file-service#170, and check Git sync's first deploy. It's the first stack whose link this stack makes, and the first Git sync role from `gitsync.syncRole`:
+
+   ```pkl
+   ["WebjarsFileServiceProdLink"] = gitsync.link("webjars", "webjars-file-service")
+   ["WebjarsFileServiceProdSync"] =
+     gitsync.sync("webjars-file-service-prod", "infra/deploy-prod.yaml", "WebjarsFileServiceProdSyncRole", "FILE_CHANGE")
+   ```
+2. One shape for every stack, once `gitsync.syncRole` has worked for webjars-file-service-prod: `domains` and `cfn-extras-resource` still use the console's Git sync roles (`gitsync.consoleRole`, deprecated), and `riverofblood` one role for Git sync and the stack. Give each a `syncRole` and point its sync configuration at it; riverofblood's deploy role then loses its sync statements. Then delete the console roles and their policies, which `Retain` keeps, and remove `consoleRole` and `consolePolicy` from cfn-pkl-extras.
+3. Watch the next Git sync deploy of each stack under its narrowed role. A deploy that makes a new kind of resource needs its actions in `bootstrap.pkl` first.
 4. The repository links carry `aws:cloudformation:*` tags of a `bootstrap` stack that no longer exists, from the first, failed import. They can't be removed by hand, and do nothing.
 
 ## Skills over MCP (DESIGN.md 16)
