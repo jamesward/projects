@@ -158,7 +158,7 @@ The conventions are zen-of-projects "Node.js Projects". Set up this way: `jamesw
 
 ## Factory Setup: Blood Projects
 
-The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25), `jamesward/rpms` (production, `rpms.jamesward.dev`, 2026-12-27), `jamesward/hey3d` (production, `www.hey3d.dev`, 2026-12-27), `MindviewLLC/riverofblood` (production, `happypathprogramming.com/record`, 2026-12-31), `jamesward/partykidsonly` (production, Heroku app `partykidsonly`, 2027-01-01) and the projects in "Blood libraries" and "Blood programs". Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the daily runs do it.
+The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25), `jamesward/rpms` (production, `rpms.jamesward.dev`, 2026-12-27), `jamesward/hey3d` (production, `www.hey3d.dev`, 2026-12-27), `MindviewLLC/riverofblood` (production, `happypathprogramming.com/record`, 2026-12-31), `jamesward/partykidsonly` (production, Heroku app `partykidsonly`, 2027-01-01) and the projects in "Blood libraries" and "Blood programs". `jamesward/blood-web` is a fork of `anomalyco/blood-web` that hey3d uses: its routine merges upstream's `dev` in as a dependency (its `AGENTS.md`, "The fork"), before hey3d's routine picks up the new `dev`. Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the daily runs do it.
 
 1. **One-time:** the `JDK25` environment installs lld and the latest `blood` (`jdk25-setup.sh`); `blood` there is a wrapper that runs the version the repo pins, whatever it is, and downloads it on first use (on its own, a newer `blood` refuses pins below its minimum, and won't download for an agent; jamesward/skills#107). Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
 2. **Seed the repo:** the `toolchain:` pin in the root `workspace.blood` or `package.blood`, CI with `setup-blood` reading it, and `AGENTS.md`.
@@ -296,6 +296,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/bloodletter` | 06:37 | `trig_01Fr1hm9ysCcJJQumYFQpDH2` |
 | `jamesward/blood-in-blood` | 06:42 | `trig_019jZFkNw2Kb6dUYfLq8rCF5` |
 | `jamesward/blood-mcp` | 06:52 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
+| `jamesward/blood-web` | 06:57 | |
 | `jamesward/ghskills` | 07:12 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
 | `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
 | `jamesward/hey3d` | 07:22 | `trig_013LwbQmMZ2F4mihG7vDPXz6` |
@@ -480,6 +481,7 @@ James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by ea
 - blood-solid (packages `solid`, `flat`, `stl` and `threemf`): solid modeling for 3D printing, with polygons and the STL and 3MF formats. Source: https://github.com/jamesward/blood-solid
 - bloodletter: a slicer, from STL to G-code, also as WebAssembly for the browser. Source: https://github.com/jamesward/bloodletter
 - bloodstain: source code as highlighted HTML. Source: https://github.com/jamesward/bloodstain
+- blood-web (packages `web`, `web.runtime` and `web.js`): a fork of `anomalyco/blood-web`, the web framework for Blood, with what hey3d needs beside upstream's (browser Web Workers, wheel events, leaving for other apps' schemes); its default branch is `dev`, and its routine merges upstream's. Source: https://github.com/jamesward/blood-web
 - blood-smtp (package `smtp`): sending email over SMTP with TLS from the first byte, HTML from blood-html templates, and an outbox. Used by hey3d and rpms. Source: https://github.com/jamesward/blood-smtp
 - blood-open-responses (package `openresponses`): an Open Responses client and server for models of any provider. Source: https://github.com/jamesward/blood-open-responses
 - blood-in-blood (package `inblood`): runs untrusted Blood in the compiler's interpreter, as a Blood package and a WebAssembly module. It builds inside a clone of the compiler's repository, whose release tag `build.sh` pins, and `open.sh` changes private parts of the compiler there, so any release can break it. A build needs about 16 GB of memory. hey3d pins a commit of it and builds it into the engine that runs its models. Source: https://github.com/jamesward/blood-in-blood
