@@ -298,7 +298,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/blood-s3` | 06:47 | `trig_01MjWMHXyU3XBygJBbS4exEU` |
 | `jamesward/blood-mcp` | 06:52 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
 | `jamesward/blood-signin` | 06:57 | `trig_01R3EysdPD2kzR8r9uj26nNu` |
-| `jamesward/blood-web` | 07:02 | |
+| `jamesward/blood-web` | 07:02 | `trig_01GSF24q1Lx657q53BG9HqHM` |
 | `jamesward/ghskills` | 07:12 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
 | `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
 | `jamesward/hey3d` | 07:22 | `trig_013LwbQmMZ2F4mihG7vDPXz6` |
