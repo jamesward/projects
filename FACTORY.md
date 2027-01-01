@@ -301,7 +301,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/hey3d` | 07:22 | `trig_013LwbQmMZ2F4mihG7vDPXz6` |
 | `jamesward/rpms` | 07:27 | `trig_01D7E3GzxhNXwr5A26FA8pfm` |
 | `MindviewLLC/riverofblood` | 07:32 | `trig_01E8wHgh2hcu8i42Kz9AiBXw` |
-| `jamesward/partykidsonly` | 07:37 | |
+| `jamesward/partykidsonly` | 07:37 | `trig_01WNsk53HAVWEVuBHY15qJ8u` |
 
 ### Managed repos (weekly, default)
 
