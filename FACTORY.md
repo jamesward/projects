@@ -299,6 +299,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/blood-mcp` | 06:52 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
 | `jamesward/blood-signin` | 06:57 | `trig_01R3EysdPD2kzR8r9uj26nNu` |
 | `jamesward/blood-web` | 07:02 | `trig_01GSF24q1Lx657q53BG9HqHM` |
+| `jamesward/blood-tailwind` | 07:07 | |
 | `jamesward/ghskills` | 07:12 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
 | `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
 | `jamesward/hey3d` | 07:22 | `trig_013LwbQmMZ2F4mihG7vDPXz6` |
@@ -486,6 +487,7 @@ James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by ea
 - blood-s3 (packages `bucket` and `bucket.floci`): adds to Blood's `s3.sigv4` an S3 client (objects, browser POST upload forms, multipart uploads, emulator admin) with memory layers, and a Floci helper for tests. Used by riverofblood and partykidsonly. Source: https://github.com/jamesward/blood-s3
 - blood-signin (package `signin`): passwordless email sign-in for Blood servers: the pages, mail with a link and a code through blood-smtp, sessions and limits, over the app's `sql.Db`. Source: https://github.com/jamesward/blood-signin
 - blood-web (packages `web`, `web.runtime` and `web.js`): a fork of `anomalyco/blood-web`, the web framework for Blood, with what hey3d needs beside upstream's (browser Web Workers, wheel events, leaving for other apps' schemes); its default branch is `dev`, and its routine merges upstream's. Source: https://github.com/jamesward/blood-web
+- blood-tailwind (package `blood_tailwind`, namespace `tailwind`): Tailwind CSS 4's compiler ported to Blood, so a deriver checks classes and generates their CSS when a program compiles, byte for byte against Tailwind's own output. Its golden fixtures are regenerated with Node from the `tailwindcss` npm package when Tailwind is updated. Source: https://github.com/jamesward/blood-tailwind
 - blood-smtp (package `smtp`): sending email over SMTP with TLS from the first byte, HTML from blood-html templates, and an outbox. Used by hey3d and rpms. Source: https://github.com/jamesward/blood-smtp
 - blood-open-responses (package `openresponses`): an Open Responses client and server for models of any provider. Source: https://github.com/jamesward/blood-open-responses
 - blood-in-blood (package `inblood`): runs untrusted Blood in the compiler's interpreter, as a Blood package and a WebAssembly module. It builds inside a clone of the compiler's repository, whose release tag `build.sh` pins, and `open.sh` changes private parts of the compiler there, so any release can break it. A build needs about 16 GB of memory. hey3d pins a commit of it and builds it into the engine that runs its models. Source: https://github.com/jamesward/blood-in-blood
