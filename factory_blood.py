@@ -11,7 +11,8 @@ import subprocess
 from pathlib import Path
 
 # Repos that use another managed Blood repo outside their manifests: {repo: {dependency: where}}.
-EXTRA_DEPS = {"jamesward/hey3d": {"jamesward/blood-in-blood": "engine/build.sh clones it"}}
+EXTRA_DEPS = {"jamesward/hey3d": {"jamesward/blood-in-blood": "engine/build.sh clones it"},
+              "jamesward/partykidsonly": {"jamesward/blood-in-blood": "engine/build.sh clones it"}}
 
 GIT_URL = re.compile(r'\.Git\s*\{[^}]*?url\s*:\s*"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?"')
 COMMENT = re.compile(r"(?:^|(?<=\s))//.*$", re.M)

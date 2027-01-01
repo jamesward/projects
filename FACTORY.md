@@ -158,7 +158,7 @@ The conventions are zen-of-projects "Node.js Projects". Set up this way: `jamesw
 
 ## Factory Setup: Blood Projects
 
-The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25), `jamesward/rpms` (production, `rpms.jamesward.dev`, 2026-12-27), `jamesward/hey3d` (production, `www.hey3d.dev`, 2026-12-27), `MindviewLLC/riverofblood` (production, `happypathprogramming.com/record`, 2026-12-31) and the projects in "Blood libraries" and "Blood programs". Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the daily runs do it.
+The conventions are zen-of-projects "Blood Projects". Set up this way: `jamesward/rss2mcp` (production, `rss2mcp.jamesward.dev`), `jamesward/ghskills` (production, `ghskills.jamesward.dev`, 2026-12-25), `jamesward/rpms` (production, `rpms.jamesward.dev`, 2026-12-27), `jamesward/hey3d` (production, `www.hey3d.dev`, 2026-12-27), `MindviewLLC/riverofblood` (production, `happypathprogramming.com/record`, 2026-12-31), `jamesward/partykidsonly` (production, Heroku app `partykidsonly`, 2027-01-01) and the projects in "Blood libraries" and "Blood programs". Moving them to a new Blood release, with the code migration it needs, is zen-of-projects "Updating Blood"; the daily runs do it.
 
 1. **One-time:** the `JDK25` environment installs lld and the latest `blood` (`jdk25-setup.sh`); `blood` there is a wrapper that runs the version the repo pins, whatever it is, and downloads it on first use (on its own, a newer `blood` refuses pins below its minimum, and won't download for an agent; jamesward/skills#107). Verified 2026-12-23 in `ubuntu:24.04` with the image's Clang 18: `blood new` and `blood test` pass.
 2. **Seed the repo:** the `toolchain:` pin in the root `workspace.blood` or `package.blood`, CI with `setup-blood` reading it, and `AGENTS.md`.
@@ -301,6 +301,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/hey3d` | 07:22 | `trig_013LwbQmMZ2F4mihG7vDPXz6` |
 | `jamesward/rpms` | 07:27 | `trig_01D7E3GzxhNXwr5A26FA8pfm` |
 | `MindviewLLC/riverofblood` | 07:32 | `trig_01E8wHgh2hcu8i42Kz9AiBXw` |
+| `jamesward/partykidsonly` | 07:37 | |
 
 ### Managed repos (weekly, default)
 
@@ -380,6 +381,7 @@ The apps heroku-ops watches. This table is the source of truth: [`factory-heroku
 | river-permit-management-system | jamesward/rpms | https://rpms.jamesward.dev | /health |
 | hey3d | jamesward/hey3d | https://www.hey3d.dev | /health |
 | riverofblood | MindviewLLC/riverofblood | https://riverofblood.happypathprogramming.com | /health |
+| partykidsonly | jamesward/partykidsonly | https://partykidsonly-58dd57f6edb4.herokuapp.com | / |
 | cimdapp | jamesward/cimdnow | https://www.cimd.now | / |
 | jev-llm-c4 | jamesward/jev-llm-c4 | https://jev-llm-c4.jamesward.dev | / |
 | login-jamesward-dev | jamesward/login-jamesward-dev | https://login.jamesward.dev | / |
@@ -418,6 +420,7 @@ What each favorited Heroku app runs on (checked 2026-11-02 with `heroku apps:inf
 | `river-permit-management-system` | `jamesward/rpms` | web Eco ×1 (2026-12-27, from its `AGENTS.md`) | heroku-postgresql:essential-0 | rpms.jamesward.dev |
 | `hey3d` | `jamesward/hey3d` | web Standard-1X ×1 (2026-12-27) | heroku-postgresql:essential-0 | www.hey3d.dev |
 | `riverofblood` | `MindviewLLC/riverofblood` | web Basic ×1 (2026-12-31) | heroku-postgresql:essential-0 | riverofblood.happypathprogramming.com (happypathprogramming.com/record reaches it through the site's CloudFront) |
+| `partykidsonly` | `jamesward/partykidsonly` | web Basic ×1 (2027-01-01) | heroku-postgresql:essential-0 | none |
 | `rss2mcp` | `jamesward/rss2mcp` | web Basic ×1 | none | rss2mcp.jamesward.dev |
 | `semver-as-a-service` | `jamesward/semver-as-a-service` | web Eco ×1 | none | semver.webjars.org |
 | `skillsjars` | `skillsjars/skillsjars` | web Basic ×1 | heroku-inference:standard | www.skillsjars.com |
@@ -441,6 +444,7 @@ heroku pg:info --app <app>             # Postgres version ("PG Version")
 | webjars | `valkey/valkey:8.1` | Heroku Key-Value Store `redis-deep-72942` on `webjars`: 8.1.9 |
 | toolbook | `postgres:17.9-alpine` | Heroku Postgres on `mytoolbook-api`: 17.9 |
 | riverofblood | `postgres:17-alpine` | Heroku Postgres on `riverofblood`: 18.6 (checked 2026-12-31) |
+| partykidsonly | `postgres:18-alpine` | Heroku Postgres on `partykidsonly`: 18.6 (checked 2027-01-01) |
 
 ## Maintained Projects
 
@@ -483,10 +487,11 @@ James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by ea
 
 ### Blood programs
 
-rss2mcp, ghskills, rpms, hey3d and riverofblood are in production ("Watched Heroku apps").
+rss2mcp, ghskills, rpms, hey3d, riverofblood and partykidsonly are in production ("Watched Heroku apps").
 
 - hey3d (was blood-cad): a web app for hey3d.dev where an AI agent, over MCP or in the page, makes 3D models for printing. A private repo. Live at https://www.hey3d.dev/ (Heroku app `hey3d`). Its tests need Docker, and its `setup.sh` builds an engine that takes about 10 minutes and 16 GB. Source: https://github.com/jamesward/hey3d
 - riverofblood: the Happy Path Programming podcast's recorder: a Windows app for the hosts, a web app for the guests, and the server between them. A private repo. Live at https://happypathprogramming.com/record (Heroku app `riverofblood`, through the site's CloudFront). Its tests need Docker. Source: https://github.com/MindviewLLC/riverofblood (local: `~/projects/riverofblood`)
+- partykidsonly (package `pko`): PartyKidsOnly, a private video site for a family and its friends, where kids build games with an AI agent that runs in blood-in-blood. A private repo. Live on the Heroku app `partykidsonly` (no custom domain yet), its bucket and Bedrock access in the `partykidsonly-prod` stack. Its tests need Docker, and its `engine/build.sh` builds an engine that takes about 12 minutes and 16 GB. Source: https://github.com/jamesward/partykidsonly (local: `~/projects/partykidsonly`)
 
 
 ### cfn-extras-resource
