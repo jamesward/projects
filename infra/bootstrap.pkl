@@ -249,4 +249,39 @@ Resources {
     )
   })
 
+  // ---- glacierlilyhoa-prod (jamesward/glacierlilyhoa): the bucket of the HOA's documents and the server's IAM user, from
+  // infra/aws.pkl. Like partykidsonly-prod, the stack itself is made by hand with its role (`create-stack --role-arn`), so that Git
+  // sync never makes it as its own role.
+
+  // The most that the server's access key can do: what infra/aws.pkl gives it, on the bucket.
+  ["GlacierlilyhoaBoundary"] = gitsync.boundary(
+    "glacierlilyhoa-boundary",
+    "The most that the glacierlilyhoa server's IAM user can do",
+    new Listing {
+      new {
+        Effect = "Allow"
+        Action { "s3:GetObject"; "s3:PutObject"; "s3:DeleteObject" }
+        Resource = sub("arn:${AWS::Partition}:s3:::glacierlilyhoa-prod-bucket-*/*")
+      }
+      new {
+        Effect = "Allow"
+        Action = "s3:ListBucket"
+        Resource = sub("arn:${AWS::Partition}:s3:::glacierlilyhoa-prod-bucket-*")
+      }
+    }
+  )
+  ["GlacierlilyhoaProdLink"] = gitsync.link("jamesward", "glacierlilyhoa")
+  ["GlacierlilyhoaProdSync"] =
+    gitsync.sync("glacierlilyhoa-prod", "infra/deploy-prod.yaml", "GlacierlilyhoaProdSyncRole", "FILE_CHANGE")
+  ["GlacierlilyhoaProdSyncRole"] =
+    gitsync.syncRole("glacierlilyhoa-prod-sync", "glacierlilyhoa-prod", ref(gitsync.connectionOf("jamesward")))
+  // The bucket, which CloudFormation names after its logical id, Bucket.
+  ["GlacierlilyhoaProdDeployRole"] = gitsync.deployRole("glacierlilyhoa-prod-deploy", "glacierlilyhoa-prod", new Listing {
+    gitsync.bucketStatement(sub("arn:${AWS::Partition}:s3:::glacierlilyhoa-prod-bucket-*"))
+    ...gitsync.boundedUsers(
+      sub("arn:${AWS::Partition}:iam::${AWS::AccountId}:user/glacierlilyhoa-prod-User-*"),
+      ref("GlacierlilyhoaBoundary")
+    )
+  })
+
 }
