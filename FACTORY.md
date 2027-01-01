@@ -297,6 +297,7 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/blood-in-blood` | 06:42 | `trig_019jZFkNw2Kb6dUYfLq8rCF5` |
 | `jamesward/blood-s3` | 06:47 | |
 | `jamesward/blood-mcp` | 06:52 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
+| `jamesward/blood-signin` | 06:57 | |
 | `jamesward/ghskills` | 07:12 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
 | `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
 | `jamesward/hey3d` | 07:22 | `trig_013LwbQmMZ2F4mihG7vDPXz6` |
@@ -482,6 +483,7 @@ James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by ea
 - bloodletter: a slicer, from STL to G-code, also as WebAssembly for the browser. Source: https://github.com/jamesward/bloodletter
 - bloodstain: source code as highlighted HTML. Source: https://github.com/jamesward/bloodstain
 - blood-s3 (packages `bucket` and `bucket.floci`): adds to Blood's `s3.sigv4` an S3 client (objects, browser POST upload forms, multipart uploads, emulator admin) with memory layers, and a Floci helper for tests. Used by riverofblood and partykidsonly. Source: https://github.com/jamesward/blood-s3
+- blood-signin (package `signin`): passwordless email sign-in for Blood servers: the pages, mail with a link and a code through blood-smtp, sessions and limits, over the app's `sql.Db`. Source: https://github.com/jamesward/blood-signin
 - blood-smtp (package `smtp`): sending email over SMTP with TLS from the first byte, HTML from blood-html templates, and an outbox. Used by hey3d and rpms. Source: https://github.com/jamesward/blood-smtp
 - blood-open-responses (package `openresponses`): an Open Responses client and server for models of any provider. Source: https://github.com/jamesward/blood-open-responses
 - blood-in-blood (package `inblood`): runs untrusted Blood in the compiler's interpreter, as a Blood package and a WebAssembly module. It builds inside a clone of the compiler's repository, whose release tag `build.sh` pins, and `open.sh` changes private parts of the compiler there, so any release can break it. A build needs about 16 GB of memory. hey3d pins a commit of it and builds it into the engine that runs its models. Source: https://github.com/jamesward/blood-in-blood
