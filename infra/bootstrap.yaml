@@ -1325,3 +1325,216 @@ Resources:
       RoleName: partykidsonly-prod-deploy
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
+  GlacierlilyhoaBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: The most that the glacierlilyhoa server's IAM user can do
+      ManagedPolicyName: glacierlilyhoa-boundary
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Effect: Allow
+          Action:
+          - s3:GetObject
+          - s3:PutObject
+          - s3:DeleteObject
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:s3:::glacierlilyhoa-prod-bucket-*/*
+        - Effect: Allow
+          Action: s3:ListBucket
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:s3:::glacierlilyhoa-prod-bucket-*
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  GlacierlilyhoaProdLink:
+    Type: AWS::CodeStarConnections::RepositoryLink
+    Properties:
+      ConnectionArn:
+        Ref: JameswardConnection
+      OwnerId: jamesward
+      RepositoryName: glacierlilyhoa
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  GlacierlilyhoaProdSync:
+    Type: AWS::CodeStarConnections::SyncConfiguration
+    Properties:
+      Branch: main
+      ConfigFile: infra/deploy-prod.yaml
+      PublishDeploymentStatus: ENABLED
+      RepositoryLinkId:
+        Fn::GetAtt:
+        - GlacierlilyhoaProdLink
+        - RepositoryLinkId
+      ResourceName: glacierlilyhoa-prod
+      RoleArn:
+        Fn::GetAtt:
+        - GlacierlilyhoaProdSyncRole
+        - Arn
+      SyncType: CFN_STACK_SYNC
+      TriggerResourceUpdateOn: FILE_CHANGE
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  GlacierlilyhoaProdSyncRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: cloudformation.sync.codeconnections.amazonaws.com
+          Action: sts:AssumeRole
+          Condition:
+            StringEquals:
+              aws:SourceAccount:
+                Ref: AWS::AccountId
+            ArnLike:
+              aws:SourceArn:
+                Fn::Join:
+                - ':'
+                - - arn
+                  - Fn::Select:
+                    - 1
+                    - Fn::Split:
+                      - ':'
+                      - Ref: JameswardConnection
+                  - '*connections'
+                  - Fn::Select:
+                    - 3
+                    - Fn::Split:
+                      - ':'
+                      - Ref: JameswardConnection
+                  - Fn::Select:
+                    - 4
+                    - Fn::Split:
+                      - ':'
+                      - Ref: JameswardConnection
+                  - Fn::Select:
+                    - 5
+                    - Fn::Split:
+                      - ':'
+                      - Ref: JameswardConnection
+      Description: Git sync makes and runs the change sets of the glacierlilyhoa-prod stack as this role
+      Policies:
+      - PolicyDocument:
+          Version: 2012-10-17
+          Statement:
+          - Sid: SyncTheStack
+            Effect: Allow
+            Action:
+            - cloudformation:CreateChangeSet
+            - cloudformation:DeleteChangeSet
+            - cloudformation:DescribeChangeSet
+            - cloudformation:DescribeStackEvents
+            - cloudformation:DescribeStacks
+            - cloudformation:ExecuteChangeSet
+            - cloudformation:GetTemplate
+            - cloudformation:ListChangeSets
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/glacierlilyhoa-prod/*
+          - Sid: SyncAnywhere
+            Effect: Allow
+            Action:
+            - cloudformation:ListStacks
+            - cloudformation:ValidateTemplate
+            - events:DescribeRule
+            Resource: '*'
+          - Sid: SyncRules
+            Effect: Allow
+            Action:
+            - events:PutRule
+            - events:PutTargets
+            Resource: '*'
+            Condition:
+              StringEquals:
+                events:ManagedBy: cloudformation.sync.codeconnections.amazonaws.com
+        PolicyName: sync
+      RoleName: glacierlilyhoa-prod-sync
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+  GlacierlilyhoaProdDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+        - Effect: Allow
+          Principal:
+            Service: cloudformation.amazonaws.com
+          Action: sts:AssumeRole
+          Condition:
+            StringEquals:
+              aws:SourceAccount:
+                Ref: AWS::AccountId
+      Description: CloudFormation deploys the glacierlilyhoa-prod stack as this role
+      Policies:
+      - PolicyDocument:
+          Version: 2012-10-17
+          Statement:
+          - Sid: Buckets
+            Effect: Allow
+            Action:
+            - s3:CreateBucket
+            - s3:ListBucket
+            - s3:GetBucket*
+            - s3:PutBucket*
+            - s3:DeleteBucketPolicy
+            - s3:DeleteBucketWebsite
+            - s3:GetEncryptionConfiguration
+            - s3:PutEncryptionConfiguration
+            - s3:GetLifecycleConfiguration
+            - s3:PutLifecycleConfiguration
+            - s3:GetAccelerateConfiguration
+            - s3:GetAnalyticsConfiguration
+            - s3:GetIntelligentTieringConfiguration
+            - s3:GetInventoryConfiguration
+            - s3:GetMetricsConfiguration
+            - s3:GetReplicationConfiguration
+            - s3:ListTagsForResource
+            - s3:TagResource
+            - s3:UntagResource
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:s3:::glacierlilyhoa-prod-bucket-*
+          - Sid: ReadUsers
+            Effect: Allow
+            Action:
+            - iam:GetUser
+            - iam:GetLoginProfile
+            - iam:GetUserPolicy
+            - iam:ListUserPolicies
+            - iam:ListAttachedUserPolicies
+            - iam:ListGroupsForUser
+            - iam:ListUserTags
+            - iam:TagUser
+            - iam:UntagUser
+            - iam:UpdateUser
+            - iam:DeleteUser
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:user/glacierlilyhoa-prod-User-*
+          - Sid: UsersWithTheBoundary
+            Effect: Allow
+            Action:
+            - iam:CreateUser
+            - iam:PutUserPermissionsBoundary
+            - iam:PutUserPolicy
+            - iam:DeleteUserPolicy
+            - iam:AttachUserPolicy
+            - iam:DetachUserPolicy
+            Resource:
+              Fn::Sub: arn:${AWS::Partition}:iam::${AWS::AccountId}:user/glacierlilyhoa-prod-User-*
+            Condition:
+              StringEquals:
+                iam:PermissionsBoundary:
+                  Ref: GlacierlilyhoaBoundary
+          - Sid: ReadTheUsersBoundary
+            Effect: Allow
+            Action:
+            - iam:GetPolicy
+            - iam:GetPolicyVersion
+            - iam:ListEntitiesForPolicy
+            Resource:
+              Ref: GlacierlilyhoaBoundary
+        PolicyName: deploy
+      RoleName: glacierlilyhoa-prod-deploy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
