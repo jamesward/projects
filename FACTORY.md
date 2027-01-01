@@ -295,8 +295,10 @@ It only reports by default. `--apply` creates or updates routines to match the t
 | `jamesward/bloodstain` | 06:32 | `trig_01MBdV1b6qAptHCeBGs9DNVk` |
 | `jamesward/bloodletter` | 06:37 | `trig_01Fr1hm9ysCcJJQumYFQpDH2` |
 | `jamesward/blood-in-blood` | 06:42 | `trig_019jZFkNw2Kb6dUYfLq8rCF5` |
+| `jamesward/blood-s3` | 06:47 | `trig_01MjWMHXyU3XBygJBbS4exEU` |
 | `jamesward/blood-mcp` | 06:52 | `trig_018X69Qsdr3kzAgF43wb3iTB` |
-| `jamesward/blood-web` | 06:57 | |
+| `jamesward/blood-signin` | 06:57 | `trig_01R3EysdPD2kzR8r9uj26nNu` |
+| `jamesward/blood-web` | 07:02 | |
 | `jamesward/ghskills` | 07:12 | `trig_01E1UhkdsGY45nCUR88bGDtH` |
 | `jamesward/rss2mcp` | 07:17 | `trig_01BWxj34qxE228LxPwW9MTjp` |
 | `jamesward/hey3d` | 07:22 | `trig_013LwbQmMZ2F4mihG7vDPXz6` |
@@ -481,6 +483,8 @@ James Ward's libraries for the Blood language (`anomalyco/blood`), fetched by ea
 - blood-solid (packages `solid`, `flat`, `stl` and `threemf`): solid modeling for 3D printing, with polygons and the STL and 3MF formats. Source: https://github.com/jamesward/blood-solid
 - bloodletter: a slicer, from STL to G-code, also as WebAssembly for the browser. Source: https://github.com/jamesward/bloodletter
 - bloodstain: source code as highlighted HTML. Source: https://github.com/jamesward/bloodstain
+- blood-s3 (packages `bucket` and `bucket.floci`): adds to Blood's `s3.sigv4` an S3 client (objects, browser POST upload forms, multipart uploads, emulator admin) with memory layers, and a Floci helper for tests. Used by riverofblood and partykidsonly. Source: https://github.com/jamesward/blood-s3
+- blood-signin (package `signin`): passwordless email sign-in for Blood servers: the pages, mail with a link and a code through blood-smtp, sessions and limits, over the app's `sql.Db`. Source: https://github.com/jamesward/blood-signin
 - blood-web (packages `web`, `web.runtime` and `web.js`): a fork of `anomalyco/blood-web`, the web framework for Blood, with what hey3d needs beside upstream's (browser Web Workers, wheel events, leaving for other apps' schemes); its default branch is `dev`, and its routine merges upstream's. Source: https://github.com/jamesward/blood-web
 - blood-smtp (package `smtp`): sending email over SMTP with TLS from the first byte, HTML from blood-html templates, and an outbox. Used by hey3d and rpms. Source: https://github.com/jamesward/blood-smtp
 - blood-open-responses (package `openresponses`): an Open Responses client and server for models of any provider. Source: https://github.com/jamesward/blood-open-responses
